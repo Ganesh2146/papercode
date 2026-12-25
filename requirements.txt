@@ -8,3 +8,4 @@ numpy>=1.26.0
 # Optional for GPU/CPU native PyTorch execution (runner auto-uses torch if installed, else NumPy mini-torch):
 # torch>=2.2.0
 pandas>=2.0.0
+psycopg2-binary>=2.9.9
