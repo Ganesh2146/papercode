@@ -1,0 +1,80 @@
+{
+  "slug": "attention",
+  "title": "Attention Is All You Need",
+  "authors": "Vaswani et al.",
+  "year": 2017,
+  "category": "Transformers",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Attention(Q, K, V) = softmax(Q K^T / sqrt(d_k)) V",
+  "abstract": "Replaces recurrent layers entirely with multi-head self-attention, sinusoidal positional encodings, and position-wise feed-forward blocks.",
+  "problems": [
+    {
+      "problem_id": "m01_scaled_dot_product",
+      "order_index": 1,
+      "title": "Scaled Dot-Product Attention",
+      "description": "Compute scaled dot-product attention with optional causal mask, scaling by 1/sqrt(d_k) before softmax.",
+      "expected_shape": "(B, H, T, D_head)",
+      "hint": "scores = (q @ k.transpose(-2, -1)) / math.sqrt(q.size(-1)); apply masked_fill if mask is not None; return F.softmax(scores, dim=-1) @ v",
+      "starter_code": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef scaled_dot_product(q, k, v, mask=None):\n    d_k = q.size(-1)\n    # TODO: compute scaled scores, optional mask, softmax, and value projection\n    return None\n",
+      "solution_code": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef scaled_dot_product(q, k, v, mask=None):\n    d_k = q.size(-1)\n    scores = (q @ k.transpose(-2, -1)) / math.sqrt(d_k)\n    if mask is not None:\n        scores = scores.masked_fill(mask == 0, float('-inf'))\n    return F.softmax(scores, dim=-1) @ v\n",
+      "unit_tests": "q, k, v = torch.randn(2, 4, 16, 64), torch.randn(2, 4, 16, 64), torch.randn(2, 4, 16, 64)\nout = scaled_dot_product(q, k, v)\nassert out is not None and out.shape == (2, 4, 16, 64) and not torch.isnan(out).any()\nmask = torch.tril(torch.ones(16, 16)).view(1, 1, 16, 16)\nassert scaled_dot_product(q, k, v, mask=mask).shape == (2, 4, 16, 64)\n"
+    },
+    {
+      "problem_id": "m02_causal_mask",
+      "order_index": 2,
+      "title": "Causal Masking Matrix",
+      "description": "Generate a lower-triangular causal mask of shape (1, 1, T, T) so tokens cannot attend to future positions.",
+      "expected_shape": "(1, 1, T, T)",
+      "hint": "Use torch.tril(torch.ones(seq_len, seq_len)).view(1, 1, seq_len, seq_len).",
+      "starter_code": "import torch\n\ndef build_causal_mask(seq_len):\n    # TODO: return lower-triangular mask of shape (1, 1, seq_len, seq_len)\n    return None\n",
+      "solution_code": "import torch\n\ndef build_causal_mask(seq_len):\n    return torch.tril(torch.ones(seq_len, seq_len)).view(1, 1, seq_len, seq_len)\n",
+      "unit_tests": "m = build_causal_mask(8)\nassert m is not None and m.shape == (1, 1, 8, 8) and m[0,0,0,1] == 0 and m[0,0,3,2] == 1\n"
+    },
+    {
+      "problem_id": "m03_multi_head_attention",
+      "order_index": 3,
+      "title": "Multi-Head Projection & Concat",
+      "description": "Project x into Q, K, V, split into n_heads, run scaled attention, merge heads, and project output.",
+      "expected_shape": "(B, T, D_model)",
+      "hint": "Split with .chunk(3, dim=-1), reshape .view(B, T, H, D_h).transpose(1, 2), attend, then .transpose(1, 2).contiguous().view(B, T, D).",
+      "starter_code": "import math\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass MultiHeadAttention(nn.Module):\n    def __init__(self, d_model, n_heads):\n        super().__init__()\n        self.n_heads = n_heads\n        self.d_head = d_model // n_heads\n        self.qkv = nn.Linear(d_model, 3 * d_model)\n        self.proj = nn.Linear(d_model, d_model)\n\n    def forward(self, x):\n        B, T, D = x.shape\n        # TODO: split heads, attend, merge heads, and project\n        return x\n",
+      "solution_code": "import math\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass MultiHeadAttention(nn.Module):\n    def __init__(self, d_model, n_heads):\n        super().__init__()\n        self.n_heads = n_heads\n        self.d_head = d_model // n_heads\n        self.qkv = nn.Linear(d_model, 3 * d_model)\n        self.proj = nn.Linear(d_model, d_model)\n\n    def forward(self, x):\n        B, T, D = x.shape\n        q, k, v = self.qkv(x).chunk(3, dim=-1)\n        q = q.view(B, T, self.n_heads, self.d_head).transpose(1, 2)\n        k = k.view(B, T, self.n_heads, self.d_head).transpose(1, 2)\n        v = v.view(B, T, self.n_heads, self.d_head).transpose(1, 2)\n        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.d_head)\n        out = (F.softmax(scores, dim=-1) @ v).transpose(1, 2).contiguous().view(B, T, D)\n        return self.proj(out)\n",
+      "unit_tests": "mha = MultiHeadAttention(64, 4)\nx = torch.randn(2, 10, 64)\nout = mha(x)\nassert out.shape == (2, 10, 64) and not torch.allclose(out, x)\n"
+    },
+    {
+      "problem_id": "m04_positional_encoding",
+      "order_index": 4,
+      "title": "Sinusoidal Positional Encoding",
+      "description": "Compute fixed sinusoidal positional encodings PE(pos, 2i)=sin(pos/10000^(2i/d)) and PE(pos, 2i+1)=cos(...).",
+      "expected_shape": "(max_len, d_model)",
+      "hint": "Compute div_term = torch.exp(torch.arange(0, d_model, 2) * (-math.log(10000.0) / d_model)), fill pe[:, 0::2] = sin, pe[:, 1::2] = cos.",
+      "starter_code": "import math\nimport torch\n\ndef sinusoidal_pe(max_len, d_model):\n    # TODO: return (max_len, d_model) positional encoding matrix\n    return None\n",
+      "solution_code": "import math\nimport torch\n\ndef sinusoidal_pe(max_len, d_model):\n    pe = torch.zeros(max_len, d_model)\n    pos = torch.arange(0, max_len).unsqueeze(1)\n    div = torch.exp(torch.arange(0, d_model, 2) * (-math.log(10000.0) / d_model))\n    pe[:, 0::2] = torch.sin(pos * div)\n    pe[:, 1::2] = torch.cos(pos * div)\n    return pe\n",
+      "unit_tests": "pe = sinusoidal_pe(32, 64)\nassert pe is not None and pe.shape == (32, 64)\nassert abs(float(pe[0, 0]) - 0.0) < 1e-4 and abs(float(pe[0, 1]) - 1.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m05_positionwise_ffn",
+      "order_index": 5,
+      "title": "Position-Wise Feed-Forward Network",
+      "description": "Implement FFN(x) = Linear_2(ReLU(Linear_1(x))) with hidden expansion 4 * d_model.",
+      "expected_shape": "(B, T, D_model)",
+      "hint": "Use self.fc1 = nn.Linear(d_model, 4*d_model), F.relu, and self.fc2 = nn.Linear(4*d_model, d_model).",
+      "starter_code": "import torch.nn as nn\nimport torch.nn.functional as F\n\nclass PositionWiseFFN(nn.Module):\n    def __init__(self, d_model, d_ff=None):\n        super().__init__()\n        d_ff = d_ff or 4 * d_model\n        self.fc1 = nn.Linear(d_model, d_ff)\n        self.fc2 = nn.Linear(d_ff, d_model)\n\n    def forward(self, x):\n        # TODO: fc1 -> relu -> fc2\n        return x\n",
+      "solution_code": "import torch.nn as nn\nimport torch.nn.functional as F\n\nclass PositionWiseFFN(nn.Module):\n    def __init__(self, d_model, d_ff=None):\n        super().__init__()\n        d_ff = d_ff or 4 * d_model\n        self.fc1 = nn.Linear(d_model, d_ff)\n        self.fc2 = nn.Linear(d_ff, d_model)\n\n    def forward(self, x):\n        return self.fc2(F.relu(self.fc1(x)))\n",
+      "unit_tests": "ffn = PositionWiseFFN(32)\nx = torch.randn(2, 8, 32)\nout = ffn(x)\nassert out.shape == (2, 8, 32) and not torch.allclose(out, x)\n"
+    },
+    {
+      "problem_id": "m06_transformer_block",
+      "order_index": 6,
+      "title": "Full Pre-Norm Transformer Block",
+      "description": "Combine LayerNorm, Residual Self-Attention, and Residual FFN into a complete Transformer block.",
+      "expected_shape": "(B, T, D_model)",
+      "hint": "x = x + self.attn(self.ln1(x)); x = x + self.ffn(self.ln2(x)); return x.",
+      "starter_code": "import math\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass TransformerBlock(nn.Module):\n    def __init__(self, d_model):\n        super().__init__()\n        self.ln1 = nn.LayerNorm(d_model)\n        self.qkv = nn.Linear(d_model, 3 * d_model)\n        self.proj = nn.Linear(d_model, d_model)\n        self.ln2 = nn.LayerNorm(d_model)\n        self.fc1 = nn.Linear(d_model, 4 * d_model)\n        self.fc2 = nn.Linear(4 * d_model, d_model)\n\n    def forward(self, x):\n        # TODO: pre-norm attention residual + pre-norm FFN residual\n        return x\n",
+      "solution_code": "import math\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass TransformerBlock(nn.Module):\n    def __init__(self, d_model):\n        super().__init__()\n        self.ln1 = nn.LayerNorm(d_model)\n        self.qkv = nn.Linear(d_model, 3 * d_model)\n        self.proj = nn.Linear(d_model, d_model)\n        self.ln2 = nn.LayerNorm(d_model)\n        self.fc1 = nn.Linear(d_model, 4 * d_model)\n        self.fc2 = nn.Linear(4 * d_model, d_model)\n\n    def forward(self, x):\n        h = self.ln1(x)\n        q, k, v = self.qkv(h).chunk(3, dim=-1)\n        att = F.softmax((q @ k.transpose(-2, -1)) / math.sqrt(q.size(-1)), dim=-1) @ v\n        x = x + self.proj(att)\n        x = x + self.fc2(F.relu(self.fc1(self.ln2(x))))\n        return x\n",
+      "unit_tests": "blk = TransformerBlock(32)\nx = torch.randn(2, 12, 32)\nout = blk(x)\nassert out.shape == (2, 12, 32) and not torch.allclose(out, x)\n"
+    }
+  ]
+}

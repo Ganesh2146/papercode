@@ -1,0 +1,69 @@
+{
+  "slug": "ml150_advanced",
+  "title": "ML150: Advanced ML Systems & Scaling",
+  "authors": "PaperCode ML150 Track",
+  "year": 2025,
+  "category": "ML150",
+  "track": "ML150",
+  "tier": "free",
+  "difficulty": "Hard",
+  "equation": "FLOPs_train ≈ 6 * N * D,  Loss_scale = 2^k",
+  "abstract": "Production ML systems math: Chinchilla compute FLOPs, gradient accumulation, cosine LR warmup/decay, top-p nucleus sampling, and Ring AllReduce bandwidth.",
+  "problems": [
+    {
+      "problem_id": "m01_chinchilla_flops",
+      "order_index": 1,
+      "title": "Chinchilla Training FLOPs & Token Ratio",
+      "description": "Estimate total training FLOPs (6 * N * D) and tokens-per-parameter ratio (D / N).",
+      "expected_shape": "(flops, ratio)",
+      "hint": "Return (6.0 * num_params * num_tokens, num_tokens / num_params).",
+      "starter_code": "def chinchilla_stats(num_params, num_tokens):\n    return None, None\n",
+      "solution_code": "def chinchilla_stats(num_params, num_tokens):\n    return 6.0 * num_params * num_tokens, num_tokens / float(num_params)\n",
+      "unit_tests": "f, r = chinchilla_stats(7e9, 1.4e11)\nassert abs(r - 20.0) < 1e-5 and abs(f - 6 * 7e9 * 1.4e11) < 1e10\n"
+    },
+    {
+      "problem_id": "m02_cosine_lr_schedule",
+      "order_index": 2,
+      "title": "Linear Warmup + Cosine Decay LR",
+      "description": "Compute learning rate at step t with linear warmup over warmup_steps then cosine decay to min_lr.",
+      "expected_shape": "scalar float",
+      "hint": "If t < warmup return max_lr * (t+1)/warmup; else min_lr + 0.5*(max_lr-min_lr)*(1+cos(pi*progress)).",
+      "starter_code": "import math\n\ndef cosine_lr(step, warmup_steps, total_steps, max_lr=3e-4, min_lr=3e-5):\n    return None\n",
+      "solution_code": "import math\n\ndef cosine_lr(step, warmup_steps, total_steps, max_lr=3e-4, min_lr=3e-5):\n    if step < warmup_steps:\n        return max_lr * (step + 1) / float(warmup_steps)\n    prog = min(1.0, (step - warmup_steps) / float(max(1, total_steps - warmup_steps)))\n    return min_lr + 0.5 * (max_lr - min_lr) * (1.0 + math.cos(math.pi * prog))\n",
+      "unit_tests": "assert abs(cosine_lr(0, 10, 100, 1.0, 0.0) - 0.1) < 1e-5 and abs(cosine_lr(100, 10, 100, 1.0, 0.1) - 0.1) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_grad_accumulation",
+      "order_index": 3,
+      "title": "Micro-Batch Gradient Accumulation",
+      "description": "Average a list of K micro-batch gradient arrays so effective batch gradient matches full-batch training.",
+      "expected_shape": "same shape as grad",
+      "hint": "np.mean(micro_grads, axis=0).",
+      "starter_code": "import numpy as np\n\ndef accumulate_grads(micro_grads):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef accumulate_grads(micro_grads):\n    return np.mean(np.stack(micro_grads, axis=0), axis=0)\n",
+      "unit_tests": "g = accumulate_grads([np.array([2.0, 4.0]), np.array([4.0, 8.0])])\nassert abs(g[0] - 3.0) < 1e-5 and abs(g[1] - 6.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_top_p_nucleus_mask",
+      "order_index": 4,
+      "title": "Top-p (Nucleus) Sampling Filter",
+      "description": "Given 1D probabilities sorted or unsorted, zero out lowest-prob tokens outside cumulative mass p and renormalize.",
+      "expected_shape": "(V,)",
+      "hint": "Sort descending, keep tokens up to first index where cumsum >= p, scatter back and renormalize.",
+      "starter_code": "import numpy as np\n\ndef top_p_filter(probs, p=0.9):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef top_p_filter(probs, p=0.9):\n    probs = np.asarray(probs, dtype=np.float64)\n    order = np.argsort(-probs)\n    sorted_p = probs[order]\n    csum = np.cumsum(sorted_p)\n    keep = np.ones_like(sorted_p, dtype=bool)\n    keep[1:] = csum[:-1] < p\n    out = np.zeros_like(probs)\n    out[order[keep]] = sorted_p[keep]\n    return out / np.sum(out)\n",
+      "unit_tests": "out = top_p_filter([0.05, 0.7, 0.25], p=0.9)\nassert abs(out[0]) < 1e-6 and abs(out.sum() - 1.0) < 1e-6\n"
+    },
+    {
+      "problem_id": "m05_ring_allreduce_volume",
+      "order_index": 5,
+      "title": "Ring AllReduce Communication Volume",
+      "description": "Compute total bytes transferred per GPU in Ring AllReduce for P GPUs and M model bytes: 2 * ((P - 1) / P) * M.",
+      "expected_shape": "scalar float",
+      "hint": "2.0 * (num_gpus - 1) / num_gpus * model_bytes.",
+      "starter_code": "def ring_allreduce_bytes(num_gpus, model_bytes):\n    return None\n",
+      "solution_code": "def ring_allreduce_bytes(num_gpus, model_bytes):\n    return 2.0 * (num_gpus - 1) / float(num_gpus) * model_bytes\n",
+      "unit_tests": "assert abs(ring_allreduce_bytes(8, 1000.0) - 1750.0) < 1e-5\n"
+    }
+  ]
+}

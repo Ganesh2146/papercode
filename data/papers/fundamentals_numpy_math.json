@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_numpy_math",
+  "title": "NumPy 05: Mathematical Operations",
+  "authors": "PaperCode NumPy Track",
+  "year": 2025,
+  "category": "NumPy",
+  "track": "NumPy",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized ndarray ops (O(1) Python loop overhead)",
+  "abstract": "Reductions, cumulative sums, linear algebra decompositions, and numerical ops.",
+  "problems": [
+    {
+      "problem_id": "m01_axis_reductions",
+      "order_index": 1,
+      "title": "Axis Mean, Var & Argmax",
+      "description": "Return (row_means, row_vars, row_argmax) for 2D matrix X.",
+      "expected_shape": "((N,), (N,), (N,))",
+      "hint": "Use axis=1 for mean, var, argmax.",
+      "starter_code": "import numpy as np\n\ndef row_stats(X):\n    return None, None, None\n",
+      "solution_code": "import numpy as np\n\ndef row_stats(X):\n    X = np.asarray(X, dtype=np.float64)\n    return X.mean(axis=1), X.var(axis=1), X.argmax(axis=1)\n",
+      "unit_tests": "m, v, a = row_stats([[1, 3], [10, 0]])\nassert m[0] == 2.0 and v[0] == 1.0 and list(a) == [1, 0]\n"
+    },
+    {
+      "problem_id": "m02_cumsum_moving_avg",
+      "order_index": 2,
+      "title": "Fast Moving Average via Cumsum",
+      "description": "Compute valid moving average of window size w over 1D signal x using np.cumsum.",
+      "expected_shape": "(N - w + 1,)",
+      "hint": "cs = np.cumsum(np.insert(x, 0, 0)); (cs[w:] - cs[:-w]) / w.",
+      "starter_code": "import numpy as np\n\ndef moving_avg(x, w):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef moving_avg(x, w):\n    cs = np.cumsum(np.insert(np.asarray(x, dtype=np.float64), 0, 0.0))\n    return (cs[w:] - cs[:-w]) / w\n",
+      "unit_tests": "out = moving_avg([1, 2, 3, 4, 5], 3)\nassert list(out) == [2.0, 3.0, 4.0]\n"
+    },
+    {
+      "problem_id": "m03_clip_and_tanh",
+      "order_index": 3,
+      "title": "Clipped Activation Pipeline",
+      "description": "Clip x to [-lim, lim] then apply tanh.",
+      "expected_shape": "x.shape",
+      "hint": "np.tanh(np.clip(x, -lim, lim)).",
+      "starter_code": "import numpy as np\n\ndef clipped_tanh(x, lim=2.0):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef clipped_tanh(x, lim=2.0):\n    return np.tanh(np.clip(x, -lim, lim))\n",
+      "unit_tests": "out = clipped_tanh([-10.0, 0.0, 10.0], lim=1.0)\nassert abs(out[2] - np.tanh(1.0)) < 1e-5 and abs(out[1]) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_solve_linear_sys",
+      "order_index": 4,
+      "title": "Solve Linear System Ax = b",
+      "description": "Solve A x = b for square invertible matrix A using np.linalg.solve.",
+      "expected_shape": "(N,)",
+      "hint": "np.linalg.solve(A, b).",
+      "starter_code": "import numpy as np\n\ndef solve_ax_b(A, b):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef solve_ax_b(A, b):\n    return np.linalg.solve(A, b)\n",
+      "unit_tests": "x = solve_ax_b([[2.0, 0.0], [0.0, 4.0]], [6.0, 8.0])\nassert abs(x[0] - 3.0) < 1e-5 and abs(x[1] - 2.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_svd_low_rank",
+      "order_index": 5,
+      "title": "Truncated SVD Rank-k Reconstruction",
+      "description": "Compute rank-k approximation of matrix A using np.linalg.svd.",
+      "expected_shape": "A.shape",
+      "hint": "U, S, Vt = svd(A, full_matrices=False); (U[:, :k] * S[:k]) @ Vt[:k, :].",
+      "starter_code": "import numpy as np\n\ndef svd_approx(A, k):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef svd_approx(A, k):\n    U, S, Vt = np.linalg.svd(A, full_matrices=False)\n    return (U[:, :k] * S[:k]) @ Vt[:k, :]\n",
+      "unit_tests": "A = np.array([[1.0, 2.0], [2.0, 4.0]])\nassert np.allclose(svd_approx(A, 1), A, atol=1e-5)\n"
+    },
+    {
+      "problem_id": "m06_cov_matrix",
+      "order_index": 6,
+      "title": "Sample Covariance Matrix",
+      "description": "Compute unbiased (D, D) feature covariance matrix of X (N, D).",
+      "expected_shape": "(D, D)",
+      "hint": "Center X, then (Xc.T @ Xc) / (N - 1).",
+      "starter_code": "import numpy as np\n\ndef sample_cov(X):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef sample_cov(X):\n    X = np.asarray(X, dtype=np.float64)\n    Xc = X - X.mean(axis=0, keepdims=True)\n    return (Xc.T @ Xc) / (X.shape[0] - 1)\n",
+      "unit_tests": "C = sample_cov([[1, 2], [2, 4], [3, 6]])\nassert C.shape == (2, 2) and abs(C[0, 0] - 1.0) < 1e-5 and abs(C[0, 1] - 2.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m07_poly_eval_horner",
+      "order_index": 7,
+      "title": "Polynomial Evaluation",
+      "description": "Evaluate polynomial with coefficients c (highest degree first) at points x.",
+      "expected_shape": "x.shape",
+      "hint": "np.polyval(c, x).",
+      "starter_code": "import numpy as np\n\ndef eval_poly(coeffs, x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef eval_poly(coeffs, x):\n    return np.polyval(coeffs, x)\n",
+      "unit_tests": "assert abs(eval_poly([1, 2, 3], 2.0) - 11.0) < 1e-5\n"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "slug": "generative_adversarial_networks",
+  "title": "Generative Adversarial Networks",
+  "authors": "Goodfellow et al.",
+  "year": 2014,
+  "category": "Generative Models",
+  "track": "Computer Vision",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "min_G max_D E[log D(x)] + E[log(1 - D(G(z)))]",
+  "abstract": "Trains a Generator G and Discriminator D in a two-player minimax game where G learns to synthesize realistic samples that fool D.",
+  "problems": [
+    {
+      "problem_id": "m01_generator_mlp",
+      "order_index": 1,
+      "title": "Generator Network Forward Pass",
+      "description": "Map latent noise z (B, Z) through a 2-layer MLP with ReLU and final tanh output in [-1, 1].",
+      "expected_shape": "(B, D_out)",
+      "hint": "tanh(fc2(relu(fc1(z)))).",
+      "starter_code": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass Generator(nn.Module):\n    def __init__(self, z_dim, hid_dim, out_dim):\n        super().__init__()\n        self.fc1 = nn.Linear(z_dim, hid_dim)\n        self.fc2 = nn.Linear(hid_dim, out_dim)\n\n    def forward(self, z):\n        # TODO: return tanh(fc2(relu(fc1(z))))\n        return None\n",
+      "solution_code": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass Generator(nn.Module):\n    def __init__(self, z_dim, hid_dim, out_dim):\n        super().__init__()\n        self.fc1 = nn.Linear(z_dim, hid_dim)\n        self.fc2 = nn.Linear(hid_dim, out_dim)\n\n    def forward(self, z):\n        return torch.tanh(self.fc2(F.relu(self.fc1(z))))\n",
+      "unit_tests": "g = Generator(16, 32, 28)\nout = g(torch.randn(4, 16))\nassert out is not None and out.shape == (4, 28) and float(out.max()) <= 1.0 and float(out.min()) >= -1.0\n"
+    },
+    {
+      "problem_id": "m02_discriminator_loss",
+      "order_index": 2,
+      "title": "Discriminator Binary Cross-Entropy Loss",
+      "description": "Compute D loss: -mean(log(D_real) + log(1 - D_fake)) given discriminator probabilities D_real and D_fake in (0, 1).",
+      "expected_shape": "scalar float",
+      "hint": "Clip probabilities to [1e-7, 1-1e-7] and compute -mean(log(D_real)) - mean(log(1 - D_fake)).",
+      "starter_code": "import numpy as np\n\ndef discriminator_loss(d_real, d_fake):\n    # TODO: return scalar discriminator loss\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef discriminator_loss(d_real, d_fake):\n    dr = np.clip(np.asarray(d_real, dtype=np.float32), 1e-7, 1.0 - 1e-7)\n    df = np.clip(np.asarray(d_fake, dtype=np.float32), 1e-7, 1.0 - 1e-7)\n    return float(-np.mean(np.log(dr)) - np.mean(np.log(1.0 - df)))\n",
+      "unit_tests": "loss = discriminator_loss([0.5, 0.5], [0.5, 0.5])\nassert loss is not None and abs(loss - 2.0 * np.log(2.0)) < 1e-4\n"
+    },
+    {
+      "problem_id": "m03_non_saturating_gen_loss",
+      "order_index": 3,
+      "title": "Non-Saturating Generator Loss",
+      "description": "Compute Goodfellow's non-saturating generator loss -mean(log(D(G(z)))) which avoids vanishing gradients early in training.",
+      "expected_shape": "scalar float",
+      "hint": "Return -mean(log(clip(d_fake, 1e-7, 1.0))).",
+      "starter_code": "import numpy as np\n\ndef generator_loss(d_fake):\n    # TODO: non-saturating generator loss -mean(log(d_fake))\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef generator_loss(d_fake):\n    df = np.clip(np.asarray(d_fake, dtype=np.float32), 1e-7, 1.0)\n    return float(-np.mean(np.log(df)))\n",
+      "unit_tests": "assert abs(generator_loss([0.5, 0.5]) - np.log(2.0)) < 1e-4\n"
+    },
+    {
+      "problem_id": "m04_optimal_discriminator",
+      "order_index": 4,
+      "title": "Bayes-Optimal Discriminator D*(x)",
+      "description": "Compute theoretical optimal discriminator D*(x) = p_data(x) / (p_data(x) + p_g(x)) for given density arrays.",
+      "expected_shape": "same shape as p_data",
+      "hint": "Return p_data / (p_data + p_g + 1e-12).",
+      "starter_code": "import numpy as np\n\ndef optimal_discriminator(p_data, p_g):\n    # TODO: return D*(x)\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef optimal_discriminator(p_data, p_g):\n    pd = np.asarray(p_data, dtype=np.float64)\n    pg = np.asarray(p_g, dtype=np.float64)\n    return pd / (pd + pg + 1e-12)\n",
+      "unit_tests": "d = optimal_discriminator([0.5, 0.8], [0.5, 0.2])\nassert d is not None and abs(d[0] - 0.5) < 1e-6 and abs(d[1] - 0.8) < 1e-6\n"
+    },
+    {
+      "problem_id": "m05_js_divergence",
+      "order_index": 5,
+      "title": "Jensen-Shannon Divergence at Optimality",
+      "description": "Compute JSD(P || Q) = 0.5 * KL(P || M) + 0.5 * KL(Q || M) where M = 0.5 * (P + Q), showing GANs minimize JSD.",
+      "expected_shape": "scalar float >= 0",
+      "hint": "Compute M = 0.5*(P+Q), then 0.5*sum(P*log(P/M)) + 0.5*sum(Q*log(Q/M)) on positive entries.",
+      "starter_code": "import numpy as np\n\ndef js_divergence(p, q):\n    # p, q: discrete probability distributions\n    # TODO: return scalar JSD in nats\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef js_divergence(p, q):\n    p = np.asarray(p, dtype=np.float64)\n    q = np.asarray(q, dtype=np.float64)\n    m = 0.5 * (p + q)\n    kl_pm = np.sum(np.where(p > 0, p * np.log((p + 1e-12) / (m + 1e-12)), 0.0))\n    kl_qm = np.sum(np.where(q > 0, q * np.log((q + 1e-12) / (m + 1e-12)), 0.0))\n    return float(0.5 * (kl_pm + kl_qm))\n",
+      "unit_tests": "assert abs(js_divergence([0.5, 0.5], [0.5, 0.5]) - 0.0) < 1e-6\nassert abs(js_divergence([1.0, 0.0], [0.0, 1.0]) - np.log(2.0)) < 1e-5\n"
+    }
+  ]
+}

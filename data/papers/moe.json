@@ -1,0 +1,69 @@
+{
+  "slug": "moe",
+  "title": "Outrageously Large Neural Networks (Sparse MoE)",
+  "authors": "Shazeer et al.",
+  "year": 2017,
+  "category": "AI Engineering",
+  "track": "AI Engineering",
+  "tier": "pro",
+  "difficulty": "Hard",
+  "equation": "y = sum_{i in TopK} G(x)_i * E_i(x)",
+  "abstract": "Scales model parameter count via conditional top-k expert routing with auxiliary load-balancing loss.",
+  "problems": [
+    {
+      "problem_id": "m01_topk_router",
+      "order_index": 1,
+      "title": "Top-K Gating Router",
+      "description": "Select top-k expert indices from router logits and normalize active weights via softmax.",
+      "expected_shape": "(N, K), (N, K)",
+      "hint": "vals, idx = torch.topk(logits, k, dim=-1); return F.softmax(vals, dim=-1), idx.",
+      "starter_code": "import torch\nimport torch.nn.functional as F\n\ndef topk_router(logits, k=2):\n    return None, None\n",
+      "solution_code": "import torch\nimport torch.nn.functional as F\n\ndef topk_router(logits, k=2):\n    vals, idx = torch.topk(logits, k, dim=-1)\n    return F.softmax(vals, dim=-1), idx\n",
+      "unit_tests": "w, idx = topk_router(torch.randn(6, 8), k=2)\nassert w.shape == (6, 2) and idx.shape == (6, 2) and torch.allclose(w.sum(dim=-1), torch.ones(6))\n"
+    },
+    {
+      "problem_id": "m02_noisy_gating",
+      "order_index": 2,
+      "title": "Noisy Top-K Gating",
+      "description": "Add scaled Gaussian noise (noise_std * randn_like) to router logits during training before top-k selection.",
+      "expected_shape": "(N, E)",
+      "hint": "return logits + torch.randn_like(logits) * noise_std if training else logits.",
+      "starter_code": "import torch\n\ndef add_gating_noise(logits, noise_std=0.1, training=True):\n    return logits\n",
+      "solution_code": "import torch\n\ndef add_gating_noise(logits, noise_std=0.1, training=True):\n    return logits + torch.randn_like(logits) * noise_std if training else logits\n",
+      "unit_tests": "l = torch.zeros(4, 8)\nassert torch.allclose(add_gating_noise(l, 0.2, training=False), l)\nassert not torch.allclose(add_gating_noise(l, 0.2, training=True), l)\n"
+    },
+    {
+      "problem_id": "m03_expert_ffn",
+      "order_index": 3,
+      "title": "Single Expert FFN Module",
+      "description": "Implement one expert FFN: Linear(d, d_hidden) -> ReLU -> Linear(d_hidden, d).",
+      "expected_shape": "(N, D)",
+      "hint": "return self.w2(F.relu(self.w1(x))).",
+      "starter_code": "import torch.nn as nn\nimport torch.nn.functional as F\n\nclass ExpertFFN(nn.Module):\n    def __init__(self, d_model, d_hidden):\n        super().__init__()\n        self.w1 = nn.Linear(d_model, d_hidden)\n        self.w2 = nn.Linear(d_hidden, d_model)\n\n    def forward(self, x):\n        return x\n",
+      "solution_code": "import torch.nn as nn\nimport torch.nn.functional as F\n\nclass ExpertFFN(nn.Module):\n    def __init__(self, d_model, d_hidden):\n        super().__init__()\n        self.w1 = nn.Linear(d_model, d_hidden)\n        self.w2 = nn.Linear(d_hidden, d_model)\n\n    def forward(self, x):\n        return self.w2(F.relu(self.w1(x)))\n",
+      "unit_tests": "e = ExpertFFN(16, 64)\nx = torch.randn(4, 16)\nassert e(x).shape == (4, 16) and not torch.allclose(e(x), x)\n"
+    },
+    {
+      "problem_id": "m04_load_balancing_loss",
+      "order_index": 4,
+      "title": "Auxiliary Load-Balancing Loss",
+      "description": "Compute E * sum(f_i * P_i) where f_i is fraction of tokens routed to expert i and P_i is mean router probability.",
+      "expected_shape": "Scalar",
+      "hint": "num_experts = probs.size(-1); return num_experts * (token_frac * probs.mean(dim=0)).sum().",
+      "starter_code": "def load_balance_loss(probs, token_frac):\n    # probs: (N, E), token_frac: (E,)\n    return None\n",
+      "solution_code": "def load_balance_loss(probs, token_frac):\n    return probs.size(-1) * (token_frac * probs.mean(dim=0)).sum()\n",
+      "unit_tests": "p = torch.ones(8, 4) * 0.25\nf = torch.ones(4) * 0.25\nassert abs(load_balance_loss(p, f).item() - 1.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m05_sparse_moe_forward",
+      "order_index": 5,
+      "title": "Full Sparse MoE Weighted Combine",
+      "description": "Route each token to its top-k experts and sum weighted expert outputs.",
+      "expected_shape": "(N, D)",
+      "hint": "Loop over tokens n and k slots, accumulating weights[n, j] * experts[int(idx[n, j])](x[n:n+1]).",
+      "starter_code": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass SparseMoE(nn.Module):\n    def __init__(self, d_model, num_experts=4, k=2):\n        super().__init__()\n        self.k = k\n        self.gate = nn.Linear(d_model, num_experts)\n        self.experts = [nn.Linear(d_model, d_model) for _ in range(num_experts)]\n\n    def forward(self, x):\n        # TODO: top-k route and weighted combine\n        return x\n",
+      "solution_code": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass SparseMoE(nn.Module):\n    def __init__(self, d_model, num_experts=4, k=2):\n        super().__init__()\n        self.k = k\n        self.gate = nn.Linear(d_model, num_experts)\n        self.experts = [nn.Linear(d_model, d_model) for _ in range(num_experts)]\n\n    def forward(self, x):\n        vals, idx = torch.topk(self.gate(x), self.k, dim=-1)\n        weights = F.softmax(vals, dim=-1)\n        out = torch.zeros_like(x)\n        for n in range(x.size(0)):\n            acc = torch.zeros(1, x.size(1))\n            for j in range(self.k):\n                acc = acc + weights[n, j] * self.experts[int(idx[n, j])](x[n:n+1])\n            out[n] = acc[0]\n        return out\n",
+      "unit_tests": "moe = SparseMoE(16, num_experts=4, k=2)\nx = torch.randn(5, 16)\nout = moe(x)\nassert out.shape == (5, 16) and not torch.allclose(out, x)\n"
+    }
+  ]
+}

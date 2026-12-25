@@ -1,0 +1,69 @@
+{
+  "slug": "ml150_generative",
+  "title": "ML150: Generative Models",
+  "authors": "PaperCode ML150 Track",
+  "year": 2025,
+  "category": "ML150",
+  "track": "ML150",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "FID = ||mu_r - mu_g||^2 + Tr(Sigma_r + Sigma_g - 2(Sigma_r Sigma_g)^{1/2})",
+  "abstract": "Classifier-free guidance, cosine noise schedules, Gumbel-Softmax sampling, Wasserstein critic loss, and Gaussian KL.",
+  "problems": [
+    {
+      "problem_id": "m01_classifier_free_guidance",
+      "order_index": 1,
+      "title": "Classifier-Free Guidance (CFG)",
+      "description": "Combine unconditional and conditional noise predictions: eps_uncond + scale * (eps_cond - eps_uncond).",
+      "expected_shape": "same shape",
+      "hint": "eps_uncond + guidance_scale * (eps_cond - eps_uncond).",
+      "starter_code": "import numpy as np\n\ndef cfg_blend(eps_uncond, eps_cond, guidance_scale=7.5):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef cfg_blend(eps_uncond, eps_cond, guidance_scale=7.5):\n    return eps_uncond + guidance_scale * (eps_cond - eps_uncond)\n",
+      "unit_tests": "out = cfg_blend(np.zeros(4), np.ones(4), guidance_scale=3.0)\nassert abs(out[0] - 3.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m02_cosine_alpha_bar",
+      "order_index": 2,
+      "title": "Cosine Diffusion Schedule (alpha_bar)",
+      "description": "Compute Nichol & Dhariwal cosine alpha_bar(t) = cos^2(((t/T + s)/(1+s)) * pi/2) normalized by f(0).",
+      "expected_shape": "(T+1,)",
+      "hint": "Compute f(t) for t=0..T and divide by f(0).",
+      "starter_code": "import numpy as np\n\ndef cosine_schedule(T, s=0.008):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef cosine_schedule(T, s=0.008):\n    t = np.linspace(0, T, T + 1)\n    f = np.cos(((t / T) + s) / (1.0 + s) * (np.pi / 2.0)) ** 2\n    return f / f[0]\n",
+      "unit_tests": "ab = cosine_schedule(100)\nassert ab.shape == (101,) and abs(ab[0] - 1.0) < 1e-5 and ab[-1] < 0.01\n"
+    },
+    {
+      "problem_id": "m03_gumbel_softmax",
+      "order_index": 3,
+      "title": "Gumbel-Softmax Differentiable Sampling",
+      "description": "Compute softmax((logits + gumbel_noise) / tau) along last axis.",
+      "expected_shape": "(B, K)",
+      "hint": "Scale logits + gumbel by 1/tau and apply stable softmax.",
+      "starter_code": "import numpy as np\n\ndef gumbel_softmax(logits, gumbel_noise, tau=0.5):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef gumbel_softmax(logits, gumbel_noise, tau=0.5):\n    y = (np.asarray(logits, dtype=np.float32) + np.asarray(gumbel_noise, dtype=np.float32)) / tau\n    y = y - np.max(y, axis=-1, keepdims=True)\n    e = np.exp(y)\n    return e / np.sum(e, axis=-1, keepdims=True)\n",
+      "unit_tests": "p = gumbel_softmax([[1.0, 2.0, 3.0]], [[0.0, 0.0, 0.0]], tau=0.5)\nassert p.shape == (1, 3) and abs(float(p.sum()) - 1.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_wgan_critic_loss",
+      "order_index": 4,
+      "title": "Wasserstein GAN Critic Loss",
+      "description": "Compute WGAN critic loss: mean(D_fake) - mean(D_real).",
+      "expected_shape": "scalar float",
+      "hint": "float(np.mean(d_fake) - np.mean(d_real)).",
+      "starter_code": "import numpy as np\n\ndef wgan_critic_loss(d_real, d_fake):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef wgan_critic_loss(d_real, d_fake):\n    return float(np.mean(d_fake) - np.mean(d_real))\n",
+      "unit_tests": "assert abs(wgan_critic_loss([3.0, 5.0], [1.0, 1.0]) - (-3.0)) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_diagonal_fid_proxy",
+      "order_index": 5,
+      "title": "Diagonal Gaussian Frechet Distance",
+      "description": "Compute Frechet distance between diagonal Gaussians N(m1, v1) and N(m2, v2): ||m1-m2||^2 + sum(v1 + v2 - 2*sqrt(v1*v2)).",
+      "expected_shape": "scalar float >= 0",
+      "hint": "Sum squared mean diffs plus sum of (sqrt(v1) - sqrt(v2))^2.",
+      "starter_code": "import numpy as np\n\ndef diag_fid(mu1, var1, mu2, var2):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef diag_fid(mu1, var1, mu2, var2):\n    m1, m2 = np.asarray(mu1, dtype=np.float64), np.asarray(mu2, dtype=np.float64)\n    v1, v2 = np.asarray(var1, dtype=np.float64), np.asarray(var2, dtype=np.float64)\n    return float(np.sum((m1 - m2) ** 2) + np.sum(v1 + v2 - 2.0 * np.sqrt(v1 * v2)))\n",
+      "unit_tests": "assert abs(diag_fid([0,0], [1,1], [0,0], [1,1])) < 1e-6 and abs(diag_fid([0], [1], [2], [4]) - 5.0) < 1e-5\n"
+    }
+  ]
+}

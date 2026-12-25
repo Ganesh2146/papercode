@@ -1,0 +1,80 @@
+{
+  "slug": "fundamentals_pandas_indexing",
+  "title": "Pandas 02: Indexing & Selection",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Master .loc, .iloc, boolean queries, isin, and MultiIndex slicing.",
+  "problems": [
+    {
+      "problem_id": "m01_loc_slice",
+      "order_index": 1,
+      "title": "Label Selection with .loc",
+      "description": "Select rows with index labels in labels and columns in cols.",
+      "expected_shape": "DataFrame",
+      "hint": "df.loc[labels, cols].",
+      "starter_code": "import pandas as pd\n\ndef select_loc(df, labels, cols):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef select_loc(df, labels, cols):\n    return df.loc[labels, cols]\n",
+      "unit_tests": "df = pd.DataFrame({'a':[1,2],'b':[3,4]}, index=['r1','r2'])\nassert select_loc(df, ['r2'], ['b']).iloc[0,0] == 4\n"
+    },
+    {
+      "problem_id": "m02_iloc_slice",
+      "order_index": 2,
+      "title": "Positional Selection with .iloc",
+      "description": "Return the last n rows and first m columns using .iloc.",
+      "expected_shape": "DataFrame",
+      "hint": "df.iloc[-n:, :m].",
+      "starter_code": "import pandas as pd\n\ndef tail_cols(df, n, m):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef tail_cols(df, n, m):\n    return df.iloc[-n:, :m]\n",
+      "unit_tests": "df = pd.DataFrame({'a':[1,2,3],'b':[4,5,6],'c':[7,8,9]})\nassert tail_cols(df, 2, 2).shape == (2, 2)\n"
+    },
+    {
+      "problem_id": "m03_boolean_query",
+      "order_index": 3,
+      "title": "Compound Boolean Filter",
+      "description": "Filter rows where df['age'] >= 18 and df['active'] == True.",
+      "expected_shape": "DataFrame",
+      "hint": "df[(df['age'] >= 18) & (df['active'])].",
+      "starter_code": "import pandas as pd\n\ndef active_adults(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef active_adults(df):\n    return df[(df['age'] >= 18) & (df['active'] == True)]\n",
+      "unit_tests": "df = pd.DataFrame({'age':[15, 22, 30], 'active':[True, True, False]})\nassert list(active_adults(df)['age']) == [22]\n"
+    },
+    {
+      "problem_id": "m04_isin_filter",
+      "order_index": 4,
+      "title": "Set Membership Filter (isin)",
+      "description": "Filter rows where df[col] is in allowed_vals.",
+      "expected_shape": "DataFrame",
+      "hint": "df[df[col].isin(allowed_vals)].",
+      "starter_code": "import pandas as pd\n\ndef filter_isin(df, col, allowed_vals):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef filter_isin(df, col, allowed_vals):\n    return df[df[col].isin(allowed_vals)]\n",
+      "unit_tests": "df = pd.DataFrame({'city': ['Hyd','NYC','BLR']})\nassert len(filter_isin(df, 'city', ['Hyd','BLR'])) == 2\n"
+    },
+    {
+      "problem_id": "m05_set_reset_index",
+      "order_index": 5,
+      "title": "Set & Reset Index",
+      "description": "Set column col as index, sort index ascending, and return DataFrame.",
+      "expected_shape": "DataFrame",
+      "hint": "df.set_index(col).sort_index().",
+      "starter_code": "import pandas as pd\n\ndef index_by_col(df, col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef index_by_col(df, col):\n    return df.set_index(col).sort_index()\n",
+      "unit_tests": "out = index_by_col(pd.DataFrame({'id':[3,1,2], 'v':[9,7,8]}), 'id')\nassert list(out.index) == [1, 2, 3]\n"
+    },
+    {
+      "problem_id": "m06_select_numeric",
+      "order_index": 6,
+      "title": "Select Numeric Dtypes Only",
+      "description": "Return sub-DataFrame containing only numeric columns.",
+      "expected_shape": "DataFrame",
+      "hint": "df.select_dtypes(include='number').",
+      "starter_code": "import pandas as pd\n\ndef numeric_only(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef numeric_only(df):\n    return df.select_dtypes(include='number')\n",
+      "unit_tests": "out = numeric_only(pd.DataFrame({'a':[1], 'b':['x'], 'c':[2.5]}))\nassert list(out.columns) == ['a', 'c']\n"
+    }
+  ]
+}

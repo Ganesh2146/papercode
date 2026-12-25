@@ -1,0 +1,69 @@
+{
+  "slug": "ml150_transformers",
+  "title": "ML150: Transformers & Attention",
+  "authors": "PaperCode ML150 Track",
+  "year": 2025,
+  "category": "ML150",
+  "track": "ML150",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "RMSNorm(x) = x / sqrt(mean(x^2) + eps) * g,  SwiGLU(x) = (SiLU(xW1) * xW3) W2",
+  "abstract": "Modern LLM Transformer primitives: RMSNorm, Rotary Position Embeddings (RoPE), Grouped-Query Attention (GQA), SwiGLU, and KV-cache append.",
+  "problems": [
+    {
+      "problem_id": "m01_rmsnorm",
+      "order_index": 1,
+      "title": "RMSNorm (LLaMA Normalization)",
+      "description": "Normalize x along last axis by root-mean-square and scale by weight g.",
+      "expected_shape": "(B, T, D)",
+      "hint": "x / sqrt(mean(x^2, axis=-1, keepdims=True) + eps) * g.",
+      "starter_code": "import numpy as np\n\ndef rms_norm(x, g, eps=1e-6):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef rms_norm(x, g, eps=1e-6):\n    rms = np.sqrt(np.mean(x ** 2, axis=-1, keepdims=True) + eps)\n    return (x / rms) * g\n",
+      "unit_tests": "out = rms_norm(np.ones((2, 4, 8)) * 3.0, np.ones(8))\nassert out.shape == (2, 4, 8) and abs(out[0,0,0] - 1.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m02_rope_rotate_half",
+      "order_index": 2,
+      "title": "RoPE Pairwise 2D Rotation",
+      "description": "Apply rotary position embeddings using cos (T, D//2) and sin (T, D//2) to x (B, T, D) with even/odd pairs.",
+      "expected_shape": "(B, T, D)",
+      "hint": "x_even*cos - x_odd*sin, x_even*sin + x_odd*cos, interleave back.",
+      "starter_code": "import numpy as np\n\ndef apply_rope(x, cos, sin):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef apply_rope(x, cos, sin):\n    xe, xo = x[..., 0::2], x[..., 1::2]\n    out = np.empty_like(x)\n    out[..., 0::2] = xe * cos[None, :, :] - xo * sin[None, :, :]\n    out[..., 1::2] = xe * sin[None, :, :] + xo * cos[None, :, :]\n    return out\n",
+      "unit_tests": "x = np.ones((1, 4, 6), dtype=np.float32)\nout = apply_rope(x, np.ones((4, 3)), np.zeros((4, 3)))\nassert out.shape == (1, 4, 6) and np.allclose(out, x)\n"
+    },
+    {
+      "problem_id": "m03_swiglu_ffn",
+      "order_index": 3,
+      "title": "SwiGLU Feed-Forward Activation",
+      "description": "Compute SwiGLU(x) = SiLU(x @ W_gate.T) * (x @ W_up.T) where SiLU(u) = u * sigmoid(u).",
+      "expected_shape": "(B, T, D_ff)",
+      "hint": "Compute gate = u / (1 + exp(-u)), multiply elementwise by x @ W_up.T.",
+      "starter_code": "import numpy as np\n\ndef swiglu(x, W_gate, W_up):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef swiglu(x, W_gate, W_up):\n    u = x @ W_gate.T\n    silu = u / (1.0 + np.exp(-np.clip(u, -30, 30)))\n    return silu * (x @ W_up.T)\n",
+      "unit_tests": "out = swiglu(np.ones((2, 3, 4)), np.zeros((8, 4)), np.ones((8, 4)))\nassert out.shape == (2, 3, 8) and abs(out[0,0,0]) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_gqa_kv_repeat",
+      "order_index": 4,
+      "title": "Grouped-Query Attention (GQA) KV Repeat",
+      "description": "Repeat KV heads (B, H_kv, T, D) by group_size so total heads match H_q = H_kv * group_size.",
+      "expected_shape": "(B, H_kv*group_size, T, D)",
+      "hint": "np.repeat(kv, group_size, axis=1).",
+      "starter_code": "import numpy as np\n\ndef repeat_kv_heads(kv, group_size):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef repeat_kv_heads(kv, group_size):\n    return np.repeat(kv, group_size, axis=1)\n",
+      "unit_tests": "out = repeat_kv_heads(np.ones((2, 2, 10, 16)), 4)\nassert out.shape == (2, 8, 10, 16)\n"
+    },
+    {
+      "problem_id": "m05_kv_cache_append",
+      "order_index": 5,
+      "title": "Autoregressive KV Cache Append",
+      "description": "Concatenate new key/value step (B, H, 1, D) onto cached (K_cache, V_cache) along sequence axis=2.",
+      "expected_shape": "((B, H, T+1, D), (B, H, T+1, D))",
+      "hint": "Handle None cache, else np.concatenate along axis=2.",
+      "starter_code": "import numpy as np\n\ndef update_kv_cache(k_cache, v_cache, k_new, v_new):\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef update_kv_cache(k_cache, v_cache, k_new, v_new):\n    if k_cache is None:\n        return k_new, v_new\n    return np.concatenate([k_cache, k_new], axis=2), np.concatenate([v_cache, v_new], axis=2)\n",
+      "unit_tests": "k, v = update_kv_cache(np.zeros((1,2,3,4)), np.zeros((1,2,3,4)), np.ones((1,2,1,4)), np.ones((1,2,1,4)))\nassert k.shape == (1, 2, 4, 4) and v[0,0,3,0] == 1.0\n"
+    }
+  ]
+}

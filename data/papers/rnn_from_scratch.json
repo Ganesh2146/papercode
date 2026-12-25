@@ -1,0 +1,69 @@
+{
+  "slug": "rnn_from_scratch",
+  "title": "Recurrent Neural Networks",
+  "authors": "Rumelhart, Hinton & Williams / Elman",
+  "year": 1980,
+  "category": "Sequence Models",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "h_t = tanh(W_xh x_t + W_hh h_{t-1} + b_h)",
+  "abstract": "Processes variable-length sequences by maintaining a recurrent hidden state updated at every time step and trained via Backpropagation Through Time (BPTT).",
+  "problems": [
+    {
+      "problem_id": "m01_rnn_cell_step",
+      "order_index": 1,
+      "title": "Vanilla RNN Cell Step",
+      "description": "Compute single-step hidden state h_t = tanh(x_t @ W_xh.T + h_prev @ W_hh.T + b_h).",
+      "expected_shape": "(B, H)",
+      "hint": "Combine input and recurrent linear projections and apply np.tanh.",
+      "starter_code": "import numpy as np\n\ndef rnn_cell_step(x_t, h_prev, W_xh, W_hh, b_h):\n    # TODO: single RNN cell step\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef rnn_cell_step(x_t, h_prev, W_xh, W_hh, b_h):\n    return np.tanh(x_t @ W_xh.T + h_prev @ W_hh.T + b_h)\n",
+      "unit_tests": "h = rnn_cell_step(np.ones((2, 4)), np.zeros((2, 6)), np.ones((6, 4))*0.1, np.zeros((6, 6)), np.zeros(6))\nassert h is not None and h.shape == (2, 6) and abs(h[0, 0] - np.tanh(0.4)) < 1e-5\n"
+    },
+    {
+      "problem_id": "m02_rnn_sequence_forward",
+      "order_index": 2,
+      "title": "Unroll RNN Over Full Sequence",
+      "description": "Unroll the vanilla RNN cell across all T time steps of x (B, T, D) and return all hidden states (B, T, H) and final hidden state (B, H).",
+      "expected_shape": "((B, T, H), (B, H))",
+      "hint": "Initialize h = zeros(B, H), loop t in range(T), store each h_t, stack along axis=1.",
+      "starter_code": "import numpy as np\n\ndef rnn_forward(x, W_xh, W_hh, b_h):\n    # x: (B, T, D)\n    # TODO: return (all_h, h_last)\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef rnn_forward(x, W_xh, W_hh, b_h):\n    B, T, _ = x.shape\n    H = W_hh.shape[0]\n    h = np.zeros((B, H), dtype=np.float32)\n    hs = []\n    for t in range(T):\n        h = np.tanh(x[:, t, :] @ W_xh.T + h @ W_hh.T + b_h)\n        hs.append(h)\n    return np.stack(hs, axis=1), h\n",
+      "unit_tests": "hs, hl = rnn_forward(np.ones((2, 5, 4), dtype=np.float32), np.ones((6, 4))*0.1, np.eye(6)*0.1, np.zeros(6))\nassert hs is not None and hs.shape == (2, 5, 6) and hl.shape == (2, 6)\n"
+    },
+    {
+      "problem_id": "m03_bptt_step_grad",
+      "order_index": 3,
+      "title": "Single-Step BPTT Gradient Through tanh",
+      "description": "Backpropagate dh_next through h_t = tanh(a_t) to obtain da = dh_next * (1 - h_t^2) and dh_prev = da @ W_hh.",
+      "expected_shape": "(da, dh_prev)",
+      "hint": "Derivative of tanh(a) is (1 - h_t^2).",
+      "starter_code": "import numpy as np\n\ndef bptt_cell_backward(dh_next, h_t, W_hh):\n    # TODO: return (da, dh_prev)\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef bptt_cell_backward(dh_next, h_t, W_hh):\n    da = dh_next * (1.0 - h_t ** 2)\n    dh_prev = da @ W_hh\n    return da, dh_prev\n",
+      "unit_tests": "da, dhp = bptt_cell_backward(np.ones((2, 4)), np.zeros((2, 4)), np.eye(4)*0.5)\nassert da is not None and abs(da[0, 0] - 1.0) < 1e-5 and abs(dhp[0, 0] - 0.5) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_grad_norm_clipping",
+      "order_index": 4,
+      "title": "Global Gradient Norm Clipping",
+      "description": "Prevent exploding gradients in RNNs by scaling a list of gradient arrays down if their combined L2 norm exceeds max_norm.",
+      "expected_shape": "list of clipped arrays",
+      "hint": "total_norm = sqrt(sum(sum(g^2))); if total_norm > max_norm scale each g by max_norm / (total_norm + 1e-6).",
+      "starter_code": "import numpy as np\n\ndef clip_grad_norm(grads, max_norm=1.0):\n    # TODO: clip list of numpy gradient arrays by global L2 norm\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef clip_grad_norm(grads, max_norm=1.0):\n    total_norm = float(np.sqrt(sum(np.sum(np.asarray(g, dtype=np.float32) ** 2) for g in grads)))\n    if total_norm > max_norm:\n        scale = max_norm / (total_norm + 1e-6)\n        return [np.asarray(g, dtype=np.float32) * scale for g in grads]\n    return [np.asarray(g, dtype=np.float32) for g in grads]\n",
+      "unit_tests": "cg = clip_grad_norm([np.array([3.0, 4.0])], max_norm=1.0)\nassert cg is not None and abs(float(np.linalg.norm(cg[0])) - 1.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m05_bidirectional_rnn_concat",
+      "order_index": 5,
+      "title": "Bidirectional RNN Forward + Backward Concat",
+      "description": "Run a forward RNN on x and a backward RNN on reversed x, reverse the backward outputs, and concatenate along the hidden dimension.",
+      "expected_shape": "(B, T, 2*H)",
+      "hint": "Reverse x with x[:, ::-1, :], run RNN, reverse result [:, ::-1, :], and np.concatenate along axis=-1.",
+      "starter_code": "import numpy as np\n\ndef bidirectional_rnn(x, W_xh_f, W_hh_f, b_f, W_xh_b, W_hh_b, b_b):\n    # TODO: return (B, T, 2*H) concatenated bidirectional hidden states\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef _run(seq, Wx, Wh, b):\n    B, T, _ = seq.shape\n    h = np.zeros((B, Wh.shape[0]), dtype=np.float32)\n    out = []\n    for t in range(T):\n        h = np.tanh(seq[:, t, :] @ Wx.T + h @ Wh.T + b)\n        out.append(h)\n    return np.stack(out, axis=1)\n\ndef bidirectional_rnn(x, W_xh_f, W_hh_f, b_f, W_xh_b, W_hh_b, b_b):\n    hf = _run(x, W_xh_f, W_hh_f, b_f)\n    hb = _run(x[:, ::-1, :], W_xh_b, W_hh_b, b_b)[:, ::-1, :]\n    return np.concatenate([hf, hb], axis=-1)\n",
+      "unit_tests": "x = np.random.randn(2, 6, 4).astype(np.float32)\nW = np.ones((5, 4))*0.1; U = np.eye(5)*0.1; b = np.zeros(5)\nout = bidirectional_rnn(x, W, U, b, W, U, b)\nassert out is not None and out.shape == (2, 6, 10)\n"
+    }
+  ]
+}

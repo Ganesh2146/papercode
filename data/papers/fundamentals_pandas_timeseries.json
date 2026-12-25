@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_pandas_timeseries",
+  "title": "Pandas 06: Time Series",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Datetime parsing, resampling, rolling windows, lag features, and pct_change.",
+  "problems": [
+    {
+      "problem_id": "m01_parse_dates_extract",
+      "order_index": 1,
+      "title": "Parse Dates & Extract Year/Month",
+      "description": "Convert string date column to datetime and return tuple (years_list, months_list).",
+      "expected_shape": "(list, list)",
+      "hint": "dt = pd.to_datetime(df[col]); dt.dt.year.tolist(), dt.dt.month.tolist().",
+      "starter_code": "import pandas as pd\n\ndef extract_ym(df, col):\n    return None, None\n",
+      "solution_code": "import pandas as pd\n\ndef extract_ym(df, col):\n    dt = pd.to_datetime(df[col])\n    return dt.dt.year.tolist(), dt.dt.month.tolist()\n",
+      "unit_tests": "y, m = extract_ym(pd.DataFrame({'d':['2025-03-10','2026-12-25']}), 'd')\nassert y == [2025, 2026] and m == [3, 12]\n"
+    },
+    {
+      "problem_id": "m02_rolling_mean",
+      "order_index": 2,
+      "title": "Rolling Window Average",
+      "description": "Compute rolling mean with window w and min_periods=1.",
+      "expected_shape": "Series",
+      "hint": "s.rolling(w, min_periods=1).mean().",
+      "starter_code": "import pandas as pd\n\ndef rolling_avg(s, w):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef rolling_avg(s, w):\n    return s.rolling(w, min_periods=1).mean()\n",
+      "unit_tests": "out = rolling_avg(pd.Series([2.0, 4.0, 6.0]), 2)\nassert list(out) == [2.0, 3.0, 5.0]\n"
+    },
+    {
+      "problem_id": "m03_lag_features",
+      "order_index": 3,
+      "title": "Create Lag-1 & Diff-1 Features",
+      "description": "Return DataFrame with 'lag1' = s.shift(1) and 'diff1' = s.diff(1).",
+      "expected_shape": "DataFrame",
+      "hint": "pd.DataFrame({'lag1': s.shift(1), 'diff1': s.diff(1)}).",
+      "starter_code": "import pandas as pd\n\ndef lag_and_diff(s):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef lag_and_diff(s):\n    return pd.DataFrame({'lag1': s.shift(1), 'diff1': s.diff(1)})\n",
+      "unit_tests": "out = lag_and_diff(pd.Series([10, 15, 25]))\nassert out['lag1'].iloc[1] == 10 and out['diff1'].iloc[2] == 10\n"
+    },
+    {
+      "problem_id": "m04_pct_returns",
+      "order_index": 4,
+      "title": "Period Percentage Returns",
+      "description": "Compute percentage change of price series, filling first NaN with 0.0.",
+      "expected_shape": "Series",
+      "hint": "s.pct_change().fillna(0.0).",
+      "starter_code": "import pandas as pd\n\ndef pct_returns(s):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef pct_returns(s):\n    return s.pct_change().fillna(0.0)\n",
+      "unit_tests": "r = pct_returns(pd.Series([100.0, 110.0, 121.0]))\nassert abs(r.iloc[0]) < 1e-6 and abs(r.iloc[1] - 0.1) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_resample_daily_sum",
+      "order_index": 5,
+      "title": "Resample Hourly Series to Daily Sum",
+      "description": "Resample DatetimeIndex Series to daily ('D') totals.",
+      "expected_shape": "Series",
+      "hint": "s.resample('D').sum().",
+      "starter_code": "import pandas as pd\n\ndef daily_totals(s):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef daily_totals(s):\n    return s.resample('D').sum()\n",
+      "unit_tests": "idx = pd.date_range('2026-01-01', periods=48, freq='h')\nout = daily_totals(pd.Series(1, index=idx))\nassert len(out) == 2 and out.iloc[0] == 24\n"
+    },
+    {
+      "problem_id": "m06_ewm_smoothing",
+      "order_index": 6,
+      "title": "Exponentially Weighted Moving Average",
+      "description": "Compute EWM mean with span=span.",
+      "expected_shape": "Series",
+      "hint": "s.ewm(span=span, adjust=False).mean().",
+      "starter_code": "import pandas as pd\n\ndef ewma(s, span=3):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef ewma(s, span=3):\n    return s.ewm(span=span, adjust=False).mean()\n",
+      "unit_tests": "out = ewma(pd.Series([1.0, 3.0, 5.0]), span=3)\nassert abs(out.iloc[1] - 2.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m07_ffill_gaps",
+      "order_index": 7,
+      "title": "Forward-Fill Missing Time Steps",
+      "description": "Forward-fill NaN gaps in a time-ordered Series.",
+      "expected_shape": "Series",
+      "hint": "s.ffill().",
+      "starter_code": "import pandas as pd\n\ndef forward_fill(s):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef forward_fill(s):\n    return s.ffill()\n",
+      "unit_tests": "assert list(forward_fill(pd.Series([5.0, None, None, 8.0]))) == [5.0, 5.0, 5.0, 8.0]\n"
+    }
+  ]
+}

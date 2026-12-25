@@ -1,0 +1,69 @@
+{
+  "slug": "fundamentals_pandas_performance",
+  "title": "Pandas 07: Performance Optimization",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Vectorization, categoricals, downcasting, eval/query, and eliminating iterrows.",
+  "problems": [
+    {
+      "problem_id": "m01_vectorized_np_where",
+      "order_index": 1,
+      "title": "Vectorized Conditional Scoring",
+      "description": "Avoid iterrows: return 'high' if x >= thresh else 'low' using np.where.",
+      "expected_shape": "Series",
+      "hint": "pd.Series(np.where(df[col] >= thresh, 'high', 'low'), index=df.index).",
+      "starter_code": "import numpy as np\nimport pandas as pd\n\ndef fast_bucket(df, col, thresh):\n    return None\n",
+      "solution_code": "import numpy as np\nimport pandas as pd\n\ndef fast_bucket(df, col, thresh):\n    return pd.Series(np.where(df[col] >= thresh, 'high', 'low'), index=df.index)\n",
+      "unit_tests": "assert list(fast_bucket(pd.DataFrame({'v':[1, 10]}), 'v', 5)) == ['low', 'high']\n"
+    },
+    {
+      "problem_id": "m02_categorical_compress",
+      "order_index": 2,
+      "title": "Categorical Memory Compression",
+      "description": "Convert string column col to category dtype and return memory usage in bytes.",
+      "expected_shape": "int bytes",
+      "hint": "df[col].astype('category').memory_usage(deep=True).",
+      "starter_code": "import pandas as pd\n\ndef cat_bytes(df, col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef cat_bytes(df, col):\n    return int(df[col].astype('category').memory_usage(deep=True))\n",
+      "unit_tests": "df = pd.DataFrame({'c': ['transformer'] * 500})\nassert cat_bytes(df, 'c') < df['c'].memory_usage(deep=True)\n"
+    },
+    {
+      "problem_id": "m03_downcast_numeric",
+      "order_index": 3,
+      "title": "Numeric Downcasting",
+      "description": "Downcast integer Series to smallest integer dtype using pd.to_numeric(..., downcast='integer').",
+      "expected_shape": "Series",
+      "hint": "pd.to_numeric(s, downcast='integer').",
+      "starter_code": "import pandas as pd\n\ndef shrink_ints(s):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef shrink_ints(s):\n    return pd.to_numeric(s, downcast='integer')\n",
+      "unit_tests": "out = shrink_ints(pd.Series([1, 2, 3], dtype='int64'))\nassert out.dtype == 'int8'\n"
+    },
+    {
+      "problem_id": "m04_df_eval_expr",
+      "order_index": 4,
+      "title": "Fast Column Math via df.eval",
+      "description": "Compute 'z = x * 2 + y' using df.eval.",
+      "expected_shape": "DataFrame",
+      "hint": "df.eval('z = x * 2 + y').",
+      "starter_code": "import pandas as pd\n\ndef fast_eval(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef fast_eval(df):\n    return df.eval('z = x * 2 + y')\n",
+      "unit_tests": "out = fast_eval(pd.DataFrame({'x':[3, 4], 'y':[1, 2]}))\nassert list(out['z']) == [7, 10]\n"
+    },
+    {
+      "problem_id": "m05_vectorized_map",
+      "order_index": 5,
+      "title": "Fast Dictionary Mapping",
+      "description": "Map column col via lookup dict without apply(), filling unmapped with 'other'.",
+      "expected_shape": "Series",
+      "hint": "df[col].map(lookup).fillna('other').",
+      "starter_code": "import pandas as pd\n\ndef fast_map(df, col, lookup):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef fast_map(df, col, lookup):\n    return df[col].map(lookup).fillna('other')\n",
+      "unit_tests": "assert list(fast_map(pd.DataFrame({'k':['a','z']}), 'k', {'a':'alpha'})) == ['alpha', 'other']\n"
+    }
+  ]
+}

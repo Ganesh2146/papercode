@@ -1,0 +1,69 @@
+{
+  "slug": "ml150_nn_fundamentals",
+  "title": "ML150: Neural Network Fundamentals",
+  "authors": "PaperCode ML150 Track",
+  "year": 2025,
+  "category": "ML150",
+  "track": "ML150",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "y = W x + b,  L = -mean(log softmax(z)_y)",
+  "abstract": "Dense layers, activation functions, cross-entropy loss, Xavier/He initialization, and backpropagation gradients.",
+  "problems": [
+    {
+      "problem_id": "m01_linear_forward_backward",
+      "order_index": 1,
+      "title": "Linear Layer Forward & Gradient",
+      "description": "Given X (B, D_in), W (D_out, D_in), b (D_out,), and dY (B, D_out), return (Y, dW, db).",
+      "expected_shape": "(Y, dW, db)",
+      "hint": "Y = X @ W.T + b; dW = dY.T @ X; db = dY.sum(axis=0).",
+      "starter_code": "import numpy as np\n\ndef linear_fwd_bwd(X, W, b, dY):\n    return None, None, None\n",
+      "solution_code": "import numpy as np\n\ndef linear_fwd_bwd(X, W, b, dY):\n    Y = X @ W.T + b\n    return Y, dY.T @ X, np.sum(dY, axis=0)\n",
+      "unit_tests": "Y, dW, db = linear_fwd_bwd(np.ones((2,3)), np.ones((4,3)), np.zeros(4), np.ones((2,4)))\nassert Y.shape == (2,4) and dW.shape == (4,3) and db[0] == 2.0\n"
+    },
+    {
+      "problem_id": "m02_relu_and_leaky_relu",
+      "order_index": 2,
+      "title": "ReLU & LeakyReLU Activations",
+      "description": "Compute LeakyReLU(x, alpha) = x if x > 0 else alpha * x.",
+      "expected_shape": "same shape as x",
+      "hint": "np.where(x > 0, x, alpha * x).",
+      "starter_code": "import numpy as np\n\ndef leaky_relu(x, alpha=0.01):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef leaky_relu(x, alpha=0.01):\n    x = np.asarray(x, dtype=np.float32)\n    return np.where(x > 0, x, alpha * x)\n",
+      "unit_tests": "out = leaky_relu([-2.0, 0.0, 3.0], alpha=0.1)\nassert abs(out[0] - (-0.2)) < 1e-5 and abs(out[2] - 3.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_softmax_cross_entropy",
+      "order_index": 3,
+      "title": "Softmax Cross-Entropy Loss",
+      "description": "Compute stable mean cross-entropy loss from logits (B, C) and integer targets (B,).",
+      "expected_shape": "scalar float",
+      "hint": "Subtract row max, compute log-softmax, index targets, return negative mean.",
+      "starter_code": "import numpy as np\n\ndef cross_entropy_loss(logits, targets):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef cross_entropy_loss(logits, targets):\n    l = logits - np.max(logits, axis=-1, keepdims=True)\n    lp = l - np.log(np.sum(np.exp(l), axis=-1, keepdims=True))\n    return float(-np.mean(lp[np.arange(len(targets)), targets]))\n",
+      "unit_tests": "assert abs(cross_entropy_loss(np.zeros((2, 4)), np.array([0, 3])) - np.log(4.0)) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_he_kaiming_init",
+      "order_index": 4,
+      "title": "Kaiming He Weight Initialization",
+      "description": "Return std = sqrt(2 / fan_in) and sample weight matrix (fan_out, fan_in) from N(0, std^2).",
+      "expected_shape": "(fan_out, fan_in)",
+      "hint": "std = sqrt(2.0 / fan_in); rng.randn(fan_out, fan_in) * std.",
+      "starter_code": "import numpy as np\n\ndef kaiming_init(fan_in, fan_out, seed=0):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef kaiming_init(fan_in, fan_out, seed=0):\n    rng = np.random.RandomState(seed)\n    return (rng.randn(fan_out, fan_in) * np.sqrt(2.0 / fan_in)).astype(np.float32)\n",
+      "unit_tests": "W = kaiming_init(256, 128, seed=0)\nassert W.shape == (128, 256) and abs(float(W.std()) - np.sqrt(2/256)) < 0.02\n"
+    },
+    {
+      "problem_id": "m05_sgd_momentum_step",
+      "order_index": 5,
+      "title": "SGD with Momentum Update",
+      "description": "Update velocity v = mu * v + grad and parameters w = w - lr * v.",
+      "expected_shape": "(w_new, v_new)",
+      "hint": "v_new = mu * v + grad; w_new = w - lr * v_new.",
+      "starter_code": "import numpy as np\n\ndef sgd_momentum(w, grad, v, lr=0.01, mu=0.9):\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef sgd_momentum(w, grad, v, lr=0.01, mu=0.9):\n    v_new = mu * np.asarray(v, dtype=np.float32) + np.asarray(grad, dtype=np.float32)\n    return np.asarray(w, dtype=np.float32) - lr * v_new, v_new\n",
+      "unit_tests": "w, v = sgd_momentum([1.0], [2.0], [0.0], lr=0.1, mu=0.9)\nassert abs(w[0] - 0.8) < 1e-5 and abs(v[0] - 2.0) < 1e-5\n"
+    }
+  ]
+}

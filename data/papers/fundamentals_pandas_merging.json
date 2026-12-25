@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_pandas_merging",
+  "title": "Pandas 05: Merging & Joining",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Inner/left/outer joins, anti-joins, concat, melt, and wide-to-long reshaping.",
+  "problems": [
+    {
+      "problem_id": "m01_inner_merge",
+      "order_index": 1,
+      "title": "Inner Join on Key",
+      "description": "Inner-join left and right DataFrames on key column.",
+      "expected_shape": "DataFrame",
+      "hint": "pd.merge(left, right, on=key, how='inner').",
+      "starter_code": "import pandas as pd\n\ndef inner_join(left, right, key):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef inner_join(left, right, key):\n    return pd.merge(left, right, on=key, how='inner')\n",
+      "unit_tests": "out = inner_join(pd.DataFrame({'k':[1,2]}), pd.DataFrame({'k':[2,3],'v':[9,8]}), 'k')\nassert len(out) == 1 and out['v'].iloc[0] == 9\n"
+    },
+    {
+      "problem_id": "m02_left_merge_fill",
+      "order_index": 2,
+      "title": "Left Join with Default Fill",
+      "description": "Left-join right onto left on key and fill missing values in val_col with 0.",
+      "expected_shape": "DataFrame",
+      "hint": "m = left.merge(right, on=key, how='left'); m[val_col] = m[val_col].fillna(0).",
+      "starter_code": "import pandas as pd\n\ndef left_join_zero(left, right, key, val_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef left_join_zero(left, right, key, val_col):\n    m = pd.merge(left, right, on=key, how='left')\n    m[val_col] = m[val_col].fillna(0)\n    return m\n",
+      "unit_tests": "out = left_join_zero(pd.DataFrame({'k':[1,2]}), pd.DataFrame({'k':[2],'v':[5]}), 'k', 'v')\nassert list(out['v']) == [0.0, 5.0]\n"
+    },
+    {
+      "problem_id": "m03_anti_join",
+      "order_index": 3,
+      "title": "Left Anti-Join",
+      "description": "Return rows from left whose key does NOT appear in right.",
+      "expected_shape": "DataFrame",
+      "hint": "left[~left[key].isin(right[key])].",
+      "starter_code": "import pandas as pd\n\ndef anti_join(left, right, key):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef anti_join(left, right, key):\n    return left[~left[key].isin(right[key])]\n",
+      "unit_tests": "out = anti_join(pd.DataFrame({'k':[1,2,3]}), pd.DataFrame({'k':[2]}), 'k')\nassert list(out['k']) == [1, 3]\n"
+    },
+    {
+      "problem_id": "m04_diff_key_merge",
+      "order_index": 4,
+      "title": "Join on Differently Named Keys",
+      "description": "Inner-join left (key left_k) with right (key right_k).",
+      "expected_shape": "DataFrame",
+      "hint": "pd.merge(left, right, left_on=left_k, right_on=right_k).",
+      "starter_code": "import pandas as pd\n\ndef merge_diff_keys(left, right, left_k, right_k):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef merge_diff_keys(left, right, left_k, right_k):\n    return pd.merge(left, right, left_on=left_k, right_on=right_k)\n",
+      "unit_tests": "out = merge_diff_keys(pd.DataFrame({'uid':[1]}), pd.DataFrame({'user_id':[1],'s':[7]}), 'uid', 'user_id')\nassert out['s'].iloc[0] == 7\n"
+    },
+    {
+      "problem_id": "m05_concat_reset",
+      "order_index": 5,
+      "title": "Vertical Stack with Clean Index",
+      "description": "Concatenate list of DataFrames vertically with ignore_index=True.",
+      "expected_shape": "DataFrame",
+      "hint": "pd.concat(dfs, ignore_index=True).",
+      "starter_code": "import pandas as pd\n\ndef stack_dfs(dfs):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef stack_dfs(dfs):\n    return pd.concat(dfs, ignore_index=True)\n",
+      "unit_tests": "out = stack_dfs([pd.DataFrame({'a':[1]}), pd.DataFrame({'a':[2]})])\nassert list(out.index) == [0, 1] and list(out['a']) == [1, 2]\n"
+    },
+    {
+      "problem_id": "m06_melt_wide_to_long",
+      "order_index": 6,
+      "title": "Melt Wide Table to Long Format",
+      "description": "Unpivot id_col and value columns into ('variable', 'value') long format.",
+      "expected_shape": "DataFrame",
+      "hint": "df.melt(id_vars=[id_col]).",
+      "starter_code": "import pandas as pd\n\ndef to_long(df, id_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef to_long(df, id_col):\n    return df.melt(id_vars=[id_col])\n",
+      "unit_tests": "out = to_long(pd.DataFrame({'id':[1], 'm1':[10], 'm2':[20]}), 'id')\nassert len(out) == 2 and set(out['variable']) == {'m1', 'm2'}\n"
+    },
+    {
+      "problem_id": "m07_combine_first_patch",
+      "order_index": 7,
+      "title": "Patch Missing Values with combine_first",
+      "description": "Fill NaNs in primary DataFrame using fallback DataFrame.",
+      "expected_shape": "DataFrame",
+      "hint": "primary.combine_first(fallback).",
+      "starter_code": "import pandas as pd\n\ndef patch_df(primary, fallback):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef patch_df(primary, fallback):\n    return primary.combine_first(fallback)\n",
+      "unit_tests": "out = patch_df(pd.DataFrame({'a':[None, 2.0]}), pd.DataFrame({'a':[9.0, 8.0]}))\nassert list(out['a']) == [9.0, 2.0]\n"
+    }
+  ]
+}

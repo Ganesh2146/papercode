@@ -1,0 +1,80 @@
+{
+  "slug": "fundamentals_numpy_broadcasting",
+  "title": "NumPy 02: Broadcasting",
+  "authors": "PaperCode NumPy Track",
+  "year": 2025,
+  "category": "NumPy",
+  "track": "NumPy",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "Vectorized ndarray ops (O(1) Python loop overhead)",
+  "abstract": "Master shape alignment, axis expansion, and zero-loop vectorized broadcasting.",
+  "problems": [
+    {
+      "problem_id": "m01_row_bias_add",
+      "order_index": 1,
+      "title": "Row-Wise Bias Addition",
+      "description": "Add 1D bias (D,) to every row of X (N, D).",
+      "expected_shape": "(N, D)",
+      "hint": "X + bias.",
+      "starter_code": "import numpy as np\n\ndef add_row_bias(X, bias):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef add_row_bias(X, bias):\n    return X + bias\n",
+      "unit_tests": "out = add_row_bias(np.zeros((3, 2)), np.array([1.0, 2.0]))\nassert out.shape == (3, 2) and out[2, 1] == 2.0\n"
+    },
+    {
+      "problem_id": "m02_col_scale",
+      "order_index": 2,
+      "title": "Column-Wise Feature Scaling",
+      "description": "Multiply each row i of X (N, D) by scalar scale[i] from 1D vector (N,).",
+      "expected_shape": "(N, D)",
+      "hint": "X * scales[:, None].",
+      "starter_code": "import numpy as np\n\ndef scale_rows(X, scales):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef scale_rows(X, scales):\n    return X * np.asarray(scales)[:, None]\n",
+      "unit_tests": "out = scale_rows(np.ones((3, 2)), [1.0, 2.0, 3.0])\nassert out[2, 0] == 3.0 and out[0, 1] == 1.0\n"
+    },
+    {
+      "problem_id": "m03_outer_sum",
+      "order_index": 3,
+      "title": "Outer Addition Table",
+      "description": "Compute matrix M[i, j] = a[i] + b[j] using broadcasting.",
+      "expected_shape": "(M, N)",
+      "hint": "a[:, None] + b[None, :].",
+      "starter_code": "import numpy as np\n\ndef outer_add(a, b):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef outer_add(a, b):\n    return np.asarray(a)[:, None] + np.asarray(b)[None, :]\n",
+      "unit_tests": "out = outer_add([1, 2], [10, 20, 30])\nassert out.shape == (2, 3) and out[1, 2] == 32\n"
+    },
+    {
+      "problem_id": "m04_zscore_columns",
+      "order_index": 4,
+      "title": "Column-Wise Z-Score Standardization",
+      "description": "Standardize each column of X (N, D) to mean 0 and std 1.",
+      "expected_shape": "(N, D)",
+      "hint": "(X - X.mean(axis=0, keepdims=True)) / (X.std(axis=0, keepdims=True) + 1e-8).",
+      "starter_code": "import numpy as np\n\ndef zscore_cols(X):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef zscore_cols(X):\n    X = np.asarray(X, dtype=np.float64)\n    return (X - X.mean(axis=0, keepdims=True)) / (X.std(axis=0, keepdims=True) + 1e-8)\n",
+      "unit_tests": "out = zscore_cols([[1, 10], [3, 20]])\nassert abs(out[:, 0].mean()) < 1e-5 and abs(out[0, 0] - (-1.0)) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_pairwise_l2_sq",
+      "order_index": 5,
+      "title": "Pairwise Squared Euclidean Distances",
+      "description": "Compute (N, M) matrix of squared distances between X (N, D) and Y (M, D) via broadcasting.",
+      "expected_shape": "(N, M)",
+      "hint": "np.sum((X[:, None, :] - Y[None, :, :]) ** 2, axis=-1).",
+      "starter_code": "import numpy as np\n\ndef pairwise_sq_dist(X, Y):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef pairwise_sq_dist(X, Y):\n    return np.sum((X[:, None, :] - Y[None, :, :]) ** 2, axis=-1)\n",
+      "unit_tests": "D = pairwise_sq_dist(np.array([[0,0],[3,4]]), np.array([[0,0]]))\nassert D.shape == (2, 1) and D[1, 0] == 25\n"
+    },
+    {
+      "problem_id": "m06_rgb_channel_norm",
+      "order_index": 6,
+      "title": "Image Channel Mean/Std Normalization",
+      "description": "Normalize image batch (N, C, H, W) using per-channel mean (C,) and std (C,).",
+      "expected_shape": "(N, C, H, W)",
+      "hint": "Reshape mean/std to (1, C, 1, 1).",
+      "starter_code": "import numpy as np\n\ndef norm_images(imgs, mean, std):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef norm_images(imgs, mean, std):\n    m = np.asarray(mean, dtype=np.float32)[None, :, None, None]\n    s = np.asarray(std, dtype=np.float32)[None, :, None, None]\n    return (imgs - m) / s\n",
+      "unit_tests": "out = norm_images(np.ones((2, 3, 4, 4), dtype=np.float32)*2.0, [1,1,1], [2,2,2])\nassert out.shape == (2, 3, 4, 4) and abs(out[0,0,0,0] - 0.5) < 1e-5\n"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "slug": "variational_autoencoder",
+  "title": "Auto-Encoding Variational Bayes",
+  "authors": "Kingma & Welling (VAE)",
+  "year": 2013,
+  "category": "Generative Models",
+  "track": "Computer Vision",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "ELBO = E_q[log p(x|z)] - D_KL(q(z|x) || p(z))",
+  "abstract": "Introduces Variational Autoencoders with the reparameterization trick and closed-form Gaussian KL divergence to optimize the Evidence Lower Bound (ELBO) end-to-end.",
+  "problems": [
+    {
+      "problem_id": "m01_encoder_mu_logvar",
+      "order_index": 1,
+      "title": "Probabilistic Encoder (mu & logvar)",
+      "description": "Encode input x (B, D_in) through a hidden ReLU layer into latent distribution parameters mu (B, Z) and logvar (B, Z).",
+      "expected_shape": "((B, Z), (B, Z))",
+      "hint": "h = F.relu(self.fc(x)); return self.fc_mu(h), self.fc_logvar(h).",
+      "starter_code": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass VAEEncoder(nn.Module):\n    def __init__(self, in_dim, hid_dim, z_dim):\n        super().__init__()\n        self.fc = nn.Linear(in_dim, hid_dim)\n        self.fc_mu = nn.Linear(hid_dim, z_dim)\n        self.fc_logvar = nn.Linear(hid_dim, z_dim)\n\n    def forward(self, x):\n        # TODO: return (mu, logvar)\n        return None, None\n",
+      "solution_code": "import torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass VAEEncoder(nn.Module):\n    def __init__(self, in_dim, hid_dim, z_dim):\n        super().__init__()\n        self.fc = nn.Linear(in_dim, hid_dim)\n        self.fc_mu = nn.Linear(hid_dim, z_dim)\n        self.fc_logvar = nn.Linear(hid_dim, z_dim)\n\n    def forward(self, x):\n        h = F.relu(self.fc(x))\n        return self.fc_mu(h), self.fc_logvar(h)\n",
+      "unit_tests": "enc = VAEEncoder(32, 16, 8)\nmu, lv = enc(torch.randn(4, 32))\nassert mu is not None and mu.shape == (4, 8) and lv.shape == (4, 8)\n"
+    },
+    {
+      "problem_id": "m02_reparameterization_trick",
+      "order_index": 2,
+      "title": "Reparameterization Sampling Trick",
+      "description": "Sample z = mu + std * eps where std = exp(0.5 * logvar), enabling gradients to flow through mu and logvar.",
+      "expected_shape": "(B, Z)",
+      "hint": "std = torch.exp(0.5 * logvar); return mu + std * eps.",
+      "starter_code": "import torch\n\ndef vae_reparameterize(mu, logvar, eps=None):\n    # TODO: sample z using reparameterization trick\n    return None\n",
+      "solution_code": "import torch\n\ndef vae_reparameterize(mu, logvar, eps=None):\n    if eps is None:\n        eps = torch.randn(*mu.shape)\n    return mu + torch.exp(0.5 * logvar) * eps\n",
+      "unit_tests": "z = vae_reparameterize(torch.ones(2, 4), torch.zeros(2, 4), torch.ones(2, 4)*0.5)\nassert z is not None and z.shape == (2, 4) and abs(float(z[0, 0]) - 1.5) < 1e-4\n"
+    },
+    {
+      "problem_id": "m03_kl_divergence_gaussian",
+      "order_index": 3,
+      "title": "Closed-Form Gaussian KL Divergence",
+      "description": "Compute D_KL(N(mu, sigma^2) || N(0, I)) = -0.5 * sum(1 + logvar - mu^2 - exp(logvar)) averaged over batch.",
+      "expected_shape": "scalar float",
+      "hint": "Sum over latent dim axis=-1, then mean over batch axis=0.",
+      "starter_code": "import numpy as np\n\ndef kl_divergence(mu, logvar):\n    # TODO: mean batch KL divergence against standard normal prior\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef kl_divergence(mu, logvar):\n    mu = np.asarray(mu, dtype=np.float32)\n    lv = np.asarray(logvar, dtype=np.float32)\n    kl = -0.5 * np.sum(1.0 + lv - mu ** 2 - np.exp(lv), axis=-1)\n    return float(np.mean(kl))\n",
+      "unit_tests": "assert abs(kl_divergence(np.zeros((3, 8)), np.zeros((3, 8))) - 0.0) < 1e-5\nassert kl_divergence(np.ones((3, 8)), np.zeros((3, 8))) > 3.9\n"
+    },
+    {
+      "problem_id": "m04_elbo_loss",
+      "order_index": 4,
+      "title": "Negative ELBO (Reconstruction + Beta-KL)",
+      "description": "Combine binary cross-entropy reconstruction loss (summed per sample, averaged over batch) with beta-weighted KL divergence.",
+      "expected_shape": "scalar float",
+      "hint": "BCE = -sum(x*log(x_hat+eps) + (1-x)*log(1-x_hat+eps), axis=-1).mean(); return bce + beta * kl.",
+      "starter_code": "import numpy as np\n\ndef vae_elbo_loss(x_recon, x, mu, logvar, beta=1.0):\n    # x_recon in (0, 1), x in [0, 1]\n    # TODO: return BCE reconstruction loss + beta * KL\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef vae_elbo_loss(x_recon, x, mu, logvar, beta=1.0):\n    xr = np.clip(np.asarray(x_recon, dtype=np.float32), 1e-6, 1.0 - 1e-6)\n    xt = np.asarray(x, dtype=np.float32)\n    bce = float(np.mean(-np.sum(xt * np.log(xr) + (1.0 - xt) * np.log(1.0 - xr), axis=-1)))\n    kl = float(np.mean(-0.5 * np.sum(1.0 + logvar - mu ** 2 - np.exp(logvar), axis=-1)))\n    return bce + beta * kl\n",
+      "unit_tests": "x = np.array([[1.0, 0.0]], dtype=np.float32)\nloss = vae_elbo_loss(np.array([[0.9, 0.1]]), x, np.zeros((1, 2)), np.zeros((1, 2)))\nassert loss is not None and abs(loss - (-2.0 * np.log(0.9))) < 1e-4\n"
+    },
+    {
+      "problem_id": "m05_latent_interpolation",
+      "order_index": 5,
+      "title": "Latent Space Linear Interpolation",
+      "description": "Generate n_steps smoothly interpolated latent vectors between z_start and z_end for generative traversal.",
+      "expected_shape": "(n_steps, Z)",
+      "hint": "Use alphas = np.linspace(0, 1, n_steps)[:, None] and (1 - alphas)*z_start + alphas*z_end.",
+      "starter_code": "import numpy as np\n\ndef interpolate_latent(z_start, z_end, n_steps=5):\n    # TODO: return (n_steps, Z) linearly interpolated latent vectors\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef interpolate_latent(z_start, z_end, n_steps=5):\n    a = np.linspace(0.0, 1.0, n_steps, dtype=np.float32)[:, None]\n    return (1.0 - a) * np.asarray(z_start, dtype=np.float32)[None, :] + a * np.asarray(z_end, dtype=np.float32)[None, :]\n",
+      "unit_tests": "z = interpolate_latent([0.0, 0.0], [4.0, 8.0], n_steps=5)\nassert z is not None and z.shape == (5, 2) and abs(z[2, 0] - 2.0) < 1e-5 and abs(z[2, 1] - 4.0) < 1e-5\n"
+    }
+  ]
+}

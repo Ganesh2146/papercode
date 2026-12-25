@@ -1,0 +1,69 @@
+{
+  "slug": "lstm_from_scratch",
+  "title": "Long Short-Term Memory Networks",
+  "authors": "Hochreiter & Schmidhuber",
+  "year": 1997,
+  "category": "Sequence Models",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "c_t = f_t * c_{t-1} + i_t * g_t,  h_t = o_t * tanh(c_t)",
+  "abstract": "Solves vanishing gradients in recurrent networks by introducing a constant-error-carousel cell state regulated by input, forget, and output gates.",
+  "problems": [
+    {
+      "problem_id": "m01_lstm_gates",
+      "order_index": 1,
+      "title": "Fused Four-Gate Projection",
+      "description": "Split a fused gate pre-activation tensor (B, 4*H) into input (i), forget (f), cell candidate (g), and output (o) gates with sigmoid/tanh activations.",
+      "expected_shape": "(i, f, g, o) each (B, H)",
+      "hint": "Split into 4 chunks along axis=-1; apply sigmoid to i, f, o and tanh to g.",
+      "starter_code": "import numpy as np\n\ndef compute_lstm_gates(pre_act):\n    # pre_act: (B, 4*H)\n    # TODO: return (i, f, g, o)\n    return None, None, None, None\n",
+      "solution_code": "import numpy as np\n\ndef _sig(x): return 1.0 / (1.0 + np.exp(-x))\n\ndef compute_lstm_gates(pre_act):\n    a_i, a_f, a_g, a_o = np.split(pre_act, 4, axis=-1)\n    return _sig(a_i), _sig(a_f), np.tanh(a_g), _sig(a_o)\n",
+      "unit_tests": "i, f, g, o = compute_lstm_gates(np.zeros((2, 16), dtype=np.float32))\nassert i.shape == (2, 4) and abs(i[0, 0] - 0.5) < 1e-5 and abs(g[0, 0] - 0.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m02_cell_state_update",
+      "order_index": 2,
+      "title": "Constant Error Carousel Cell & Hidden Update",
+      "description": "Compute next cell state c_t = f * c_prev + i * g and next hidden state h_t = o * tanh(c_t).",
+      "expected_shape": "((B, H), (B, H))",
+      "hint": "Element-wise multiply and add for c_t, then o * np.tanh(c_t).",
+      "starter_code": "import numpy as np\n\ndef lstm_state_update(c_prev, i, f, g, o):\n    # TODO: return (h_t, c_t)\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef lstm_state_update(c_prev, i, f, g, o):\n    c_t = f * c_prev + i * g\n    h_t = o * np.tanh(c_t)\n    return h_t, c_t\n",
+      "unit_tests": "h, c = lstm_state_update(np.ones((2, 4)), np.ones((2, 4))*0.5, np.ones((2, 4)), np.ones((2, 4)), np.ones((2, 4)))\nassert abs(c[0, 0] - 1.5) < 1e-5 and abs(h[0, 0] - np.tanh(1.5)) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_lstm_cell_module",
+      "order_index": 3,
+      "title": "Complete Single-Step LSTM Cell",
+      "description": "Implement a single-step LSTMCell combining x_t and h_prev through a fused linear projection W (4H, D+H) + b.",
+      "expected_shape": "((B, H), (B, H))",
+      "hint": "Concatenate [x_t, h_prev] along axis=-1, project with W.T + b, split into 4 gates, and update (h_t, c_t).",
+      "starter_code": "import numpy as np\n\ndef lstm_cell_step(x_t, h_prev, c_prev, W, b):\n    # W: (4*H, D+H), b: (4*H,)\n    # TODO: return (h_t, c_t)\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef _sig(x): return 1.0 / (1.0 + np.exp(-x))\n\ndef lstm_cell_step(x_t, h_prev, c_prev, W, b):\n    xh = np.concatenate([x_t, h_prev], axis=-1)\n    a_i, a_f, a_g, a_o = np.split(xh @ W.T + b, 4, axis=-1)\n    c_t = _sig(a_f) * c_prev + _sig(a_i) * np.tanh(a_g)\n    h_t = _sig(a_o) * np.tanh(c_t)\n    return h_t, c_t\n",
+      "unit_tests": "h, c = lstm_cell_step(np.ones((2, 4)), np.zeros((2, 6)), np.zeros((2, 6)), np.zeros((24, 10)), np.zeros(24))\nassert h.shape == (2, 6) and c.shape == (2, 6) and abs(c[0, 0]) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_forget_bias_init",
+      "order_index": 4,
+      "title": "Forget-Gate Bias Initialization (+1 Trick)",
+      "description": "Initialize LSTM bias vector of size 4*H to zeros except the forget-gate slice [H:2H] set to forget_bias=1.0 so early gradients flow unobstructed.",
+      "expected_shape": "(4*H,)",
+      "hint": "b = np.zeros(4*H); b[H:2*H] = forget_bias.",
+      "starter_code": "import numpy as np\n\ndef init_lstm_bias(hidden_dim, forget_bias=1.0):\n    # TODO: return (4*hidden_dim,) bias vector\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef init_lstm_bias(hidden_dim, forget_bias=1.0):\n    b = np.zeros(4 * hidden_dim, dtype=np.float32)\n    b[hidden_dim:2 * hidden_dim] = forget_bias\n    return b\n",
+      "unit_tests": "b = init_lstm_bias(4, 1.0)\nassert b.shape == (16,) and b[0] == 0.0 and b[4] == 1.0 and b[7] == 1.0 and b[8] == 0.0\n"
+    },
+    {
+      "problem_id": "m05_lstm_sequence_unroll",
+      "order_index": 5,
+      "title": "Unroll LSTM Across Full Sequence",
+      "description": "Unroll LSTM over input sequence x (B, T, D) returning all hidden states (B, T, H) and final (h_T, c_T).",
+      "expected_shape": "((B, T, H), (B, H), (B, H))",
+      "hint": "Initialize h, c to zeros(B, H), loop over t in range(T), stack hidden states.",
+      "starter_code": "import numpy as np\n\ndef lstm_sequence_forward(x, W, b):\n    # x: (B, T, D), W: (4*H, D+H), b: (4*H,)\n    # TODO: return (all_h, h_last, c_last)\n    return None, None, None\n",
+      "solution_code": "import numpy as np\n\ndef _sig(x): return 1.0 / (1.0 + np.exp(-x))\n\ndef lstm_sequence_forward(x, W, b):\n    B, T, _ = x.shape\n    H = W.shape[0] // 4\n    h = np.zeros((B, H), dtype=np.float32)\n    c = np.zeros((B, H), dtype=np.float32)\n    hs = []\n    for t in range(T):\n        xh = np.concatenate([x[:, t, :], h], axis=-1)\n        ai, af, ag, ao = np.split(xh @ W.T + b, 4, axis=-1)\n        c = _sig(af) * c + _sig(ai) * np.tanh(ag)\n        h = _sig(ao) * np.tanh(c)\n        hs.append(h)\n    return np.stack(hs, axis=1), h, c\n",
+      "unit_tests": "hs, hl, cl = lstm_sequence_forward(np.ones((2, 5, 4)), np.ones((24, 10))*0.05, np.zeros(24))\nassert hs.shape == (2, 5, 6) and hl.shape == (2, 6) and cl.shape == (2, 6)\n"
+    }
+  ]
+}

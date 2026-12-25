@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_numpy_manipulation",
+  "title": "NumPy 04: Array Manipulation",
+  "authors": "PaperCode NumPy Track",
+  "year": 2025,
+  "category": "NumPy",
+  "track": "NumPy",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized ndarray ops (O(1) Python loop overhead)",
+  "abstract": "Reshape, transpose, stack, split, pad, and roll tensors cleanly.",
+  "problems": [
+    {
+      "problem_id": "m01_reshape_infer",
+      "order_index": 1,
+      "title": "Reshape with Inferred Dimension (-1)",
+      "description": "Flatten batch of images (N, H, W) into (N, H*W) using -1.",
+      "expected_shape": "(N, H*W)",
+      "hint": "x.reshape(x.shape[0], -1).",
+      "starter_code": "import numpy as np\n\ndef flatten_batch(x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef flatten_batch(x):\n    return x.reshape(x.shape[0], -1)\n",
+      "unit_tests": "assert flatten_batch(np.zeros((4, 8, 8))).shape == (4, 64)\n"
+    },
+    {
+      "problem_id": "m02_nchw_to_nhwc",
+      "order_index": 2,
+      "title": "Channel Layout Transpose (NCHW -> NHWC)",
+      "description": "Transpose 4D image tensor from (N, C, H, W) to (N, H, W, C).",
+      "expected_shape": "(N, H, W, C)",
+      "hint": "np.transpose(x, (0, 2, 3, 1)).",
+      "starter_code": "import numpy as np\n\ndef nchw_to_nhwc(x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef nchw_to_nhwc(x):\n    return np.transpose(x, (0, 2, 3, 1))\n",
+      "unit_tests": "assert nchw_to_nhwc(np.zeros((2, 3, 8, 10))).shape == (2, 8, 10, 3)\n"
+    },
+    {
+      "problem_id": "m03_stack_and_concat",
+      "order_index": 3,
+      "title": "Stack vs Concatenate",
+      "description": "Given list of (2, 3) arrays, return (stacked_along_0, concat_along_0).",
+      "expected_shape": "((K, 2, 3), (K*2, 3))",
+      "hint": "np.stack(arrs, axis=0), np.concatenate(arrs, axis=0).",
+      "starter_code": "import numpy as np\n\ndef stack_and_concat(arrs):\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef stack_and_concat(arrs):\n    return np.stack(arrs, axis=0), np.concatenate(arrs, axis=0)\n",
+      "unit_tests": "s, c = stack_and_concat([np.zeros((2,3)), np.ones((2,3))])\nassert s.shape == (2, 2, 3) and c.shape == (4, 3)\n"
+    },
+    {
+      "problem_id": "m04_split_heads",
+      "order_index": 4,
+      "title": "Split Embedding Into Multi-Head Tensor",
+      "description": "Reshape (B, T, H*D) into (B, H, T, D).",
+      "expected_shape": "(B, H, T, D)",
+      "hint": "x.reshape(B, T, H, -1).transpose(0, 2, 1, 3).",
+      "starter_code": "import numpy as np\n\ndef split_heads(x, num_heads):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef split_heads(x, num_heads):\n    B, T, C = x.shape\n    return x.reshape(B, T, num_heads, C // num_heads).transpose(0, 2, 1, 3)\n",
+      "unit_tests": "assert split_heads(np.zeros((2, 10, 64)), 4).shape == (2, 4, 10, 16)\n"
+    },
+    {
+      "problem_id": "m05_pad_2d_zero",
+      "order_index": 5,
+      "title": "Symmetric Zero Padding",
+      "description": "Pad 2D array (H, W) with p zeros on all four sides.",
+      "expected_shape": "(H+2p, W+2p)",
+      "hint": "np.pad(x, ((p, p), (p, p)), mode='constant').",
+      "starter_code": "import numpy as np\n\ndef pad_2d(x, p):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef pad_2d(x, p):\n    return np.pad(x, ((p, p), (p, p)), mode='constant')\n",
+      "unit_tests": "out = pad_2d(np.ones((2, 2)), 1)\nassert out.shape == (4, 4) and out[0, 0] == 0 and out[1, 1] == 1\n"
+    },
+    {
+      "problem_id": "m06_roll_shift",
+      "order_index": 6,
+      "title": "Circular Shift with np.roll",
+      "description": "Shift 1D array right by k positions with wrap-around.",
+      "expected_shape": "(N,)",
+      "hint": "np.roll(x, k).",
+      "starter_code": "import numpy as np\n\ndef shift_right(x, k):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef shift_right(x, k):\n    return np.roll(x, k)\n",
+      "unit_tests": "assert list(shift_right([1, 2, 3, 4], 1)) == [4, 1, 2, 3]\n"
+    },
+    {
+      "problem_id": "m07_tile_repeat",
+      "order_index": 7,
+      "title": "Tile vs Repeat",
+      "description": "Return (np.tile(x, k), np.repeat(x, k)) for 1D array x.",
+      "expected_shape": "((N*k,), (N*k,))",
+      "hint": "np.tile repeats whole array; np.repeat repeats each element.",
+      "starter_code": "import numpy as np\n\ndef tile_and_repeat(x, k):\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef tile_and_repeat(x, k):\n    return np.tile(x, k), np.repeat(x, k)\n",
+      "unit_tests": "t, r = tile_and_repeat([1, 2], 2)\nassert list(t) == [1, 2, 1, 2] and list(r) == [1, 1, 2, 2]\n"
+    }
+  ]
+}

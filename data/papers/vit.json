@@ -1,0 +1,69 @@
+{
+  "slug": "vit",
+  "title": "An Image Is Worth 16x16 Words (ViT)",
+  "authors": "Dosovitskiy et al.",
+  "year": 2020,
+  "category": "Computer Vision",
+  "track": "Computer Vision",
+  "tier": "pro",
+  "difficulty": "Medium",
+  "equation": "z_0 = [x_class; x_p^1 E; ...; x_p^N E] + E_pos",
+  "abstract": "Splits images into fixed-size patches, linearly embeds them with a learnable CLS token, and processes them with a pure Transformer encoder.",
+  "problems": [
+    {
+      "problem_id": "m01_image_patchify",
+      "order_index": 1,
+      "title": "Image Patchification",
+      "description": "Split image tensor (B, C, H, W) into non-overlapping P x P patches of shape (B, N_patches, C*P*P).",
+      "expected_shape": "(B, (H/P)*(W/P), C*P*P)",
+      "hint": "Reshape to (B, C, H//P, P, W//P, P), transpose/permute to (B, H//P, W//P, C, P, P), then reshape to (B, N, C*P*P).",
+      "starter_code": "import torch\n\ndef patchify(imgs, patch_size=4):\n    # imgs: (B, C, H, W) -> (B, N, C*P*P)\n    return None\n",
+      "solution_code": "import torch\n\ndef patchify(imgs, patch_size=4):\n    B, C, H, W = imgs.shape\n    gh, gw = H // patch_size, W // patch_size\n    x = imgs.view(B, C, gh, patch_size, gw, patch_size)\n    x = x.transpose(1, 2).transpose(2, 4).contiguous()\n    return x.view(B, gh * gw, C * patch_size * patch_size)\n",
+      "unit_tests": "out = patchify(torch.randn(2, 3, 16, 16), patch_size=4)\nassert out is not None and out.shape == (2, 16, 48)\n"
+    },
+    {
+      "problem_id": "m02_patch_projection",
+      "order_index": 2,
+      "title": "Linear Patch Embedding Projection",
+      "description": "Project flattened patches (B, N, patch_dim) into Transformer dimension D via nn.Linear.",
+      "expected_shape": "(B, N, D)",
+      "hint": "return self.proj(patches).",
+      "starter_code": "import torch.nn as nn\n\nclass PatchEmbed(nn.Module):\n    def __init__(self, patch_dim, d_model):\n        super().__init__()\n        self.proj = nn.Linear(patch_dim, d_model)\n\n    def forward(self, patches):\n        return patches\n",
+      "solution_code": "import torch.nn as nn\n\nclass PatchEmbed(nn.Module):\n    def __init__(self, patch_dim, d_model):\n        super().__init__()\n        self.proj = nn.Linear(patch_dim, d_model)\n\n    def forward(self, patches):\n        return self.proj(patches)\n",
+      "unit_tests": "pe = PatchEmbed(48, 64)\nout = pe(torch.randn(2, 16, 48))\nassert out.shape == (2, 16, 64)\n"
+    },
+    {
+      "problem_id": "m03_cls_pos_embed",
+      "order_index": 3,
+      "title": "Prepend CLS Token & Add Positional Embedding",
+      "description": "Concatenate a learnable CLS token to sequence dim=1 (N -> N+1) and add positional embedding.",
+      "expected_shape": "(B, N+1, D)",
+      "hint": "Expand cls_token across batch with torch.cat([cls_batch, x], dim=1) + pos_embed.",
+      "starter_code": "import torch\n\ndef add_cls_and_pos(x, cls_token, pos_embed):\n    # x: (B, N, D), cls_token: (1, 1, D), pos_embed: (1, N+1, D)\n    return x\n",
+      "solution_code": "import torch\n\ndef add_cls_and_pos(x, cls_token, pos_embed):\n    B = x.size(0)\n    cls_batch = torch.cat([cls_token for _ in range(B)], dim=0)\n    return torch.cat([cls_batch, x], dim=1) + pos_embed\n",
+      "unit_tests": "out = add_cls_and_pos(torch.randn(3, 16, 32), torch.zeros(1, 1, 32), torch.ones(1, 17, 32))\nassert out.shape == (3, 17, 32)\n"
+    },
+    {
+      "problem_id": "m04_vit_encoder_block",
+      "order_index": 4,
+      "title": "ViT Pre-Norm Encoder Block",
+      "description": "Apply Pre-LayerNorm self-attention residual followed by Pre-LayerNorm MLP residual.",
+      "expected_shape": "(B, N+1, D)",
+      "hint": "x = x + attn(ln1(x)); x = x + mlp(ln2(x)).",
+      "starter_code": "import math\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass ViTBlock(nn.Module):\n    def __init__(self, d_model):\n        super().__init__()\n        self.ln1 = nn.LayerNorm(d_model)\n        self.qkv = nn.Linear(d_model, 3 * d_model)\n        self.proj = nn.Linear(d_model, d_model)\n        self.ln2 = nn.LayerNorm(d_model)\n        self.fc1 = nn.Linear(d_model, 4 * d_model)\n        self.fc2 = nn.Linear(4 * d_model, d_model)\n\n    def forward(self, x):\n        return x\n",
+      "solution_code": "import math\nimport torch.nn as nn\nimport torch.nn.functional as F\n\nclass ViTBlock(nn.Module):\n    def __init__(self, d_model):\n        super().__init__()\n        self.ln1 = nn.LayerNorm(d_model)\n        self.qkv = nn.Linear(d_model, 3 * d_model)\n        self.proj = nn.Linear(d_model, d_model)\n        self.ln2 = nn.LayerNorm(d_model)\n        self.fc1 = nn.Linear(d_model, 4 * d_model)\n        self.fc2 = nn.Linear(4 * d_model, d_model)\n\n    def forward(self, x):\n        q, k, v = self.qkv(self.ln1(x)).chunk(3, dim=-1)\n        att = F.softmax((q @ k.transpose(-2, -1)) / math.sqrt(q.size(-1)), dim=-1) @ v\n        x = x + self.proj(att)\n        return x + self.fc2(F.relu(self.fc1(self.ln2(x))))\n",
+      "unit_tests": "blk = ViTBlock(32)\nx = torch.randn(2, 17, 32)\nassert blk(x).shape == (2, 17, 32) and not torch.allclose(blk(x), x)\n"
+    },
+    {
+      "problem_id": "m05_vit_cls_head",
+      "order_index": 5,
+      "title": "CLS Token Classification Head",
+      "description": "Extract the 0th token (CLS) from encoder output (B, N+1, D), normalize with LayerNorm, and project to num_classes.",
+      "expected_shape": "(B, num_classes)",
+      "hint": "return self.head(self.norm(x[:, 0, :])).",
+      "starter_code": "import torch.nn as nn\n\nclass ViTHead(nn.Module):\n    def __init__(self, d_model, num_classes):\n        super().__init__()\n        self.norm = nn.LayerNorm(d_model)\n        self.head = nn.Linear(d_model, num_classes)\n\n    def forward(self, x):\n        return None\n",
+      "solution_code": "import torch.nn as nn\n\nclass ViTHead(nn.Module):\n    def __init__(self, d_model, num_classes):\n        super().__init__()\n        self.norm = nn.LayerNorm(d_model)\n        self.head = nn.Linear(d_model, num_classes)\n\n    def forward(self, x):\n        return self.head(self.norm(x[:, 0, :]))\n",
+      "unit_tests": "h = ViTHead(32, 10)\nout = h(torch.randn(2, 17, 32))\nassert out is not None and out.shape == (2, 10)\n"
+    }
+  ]
+}

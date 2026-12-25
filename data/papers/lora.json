@@ -1,0 +1,69 @@
+{
+  "slug": "lora",
+  "title": "LoRA: Low-Rank Adaptation of LLMs",
+  "authors": "Hu et al.",
+  "year": 2021,
+  "category": "AI Engineering",
+  "track": "AI Engineering",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "h = W_0 x + (alpha / r) * B A x",
+  "abstract": "Freezes pretrained weights and injects trainable low-rank matrices A and B with zero-overhead inference merging.",
+  "problems": [
+    {
+      "problem_id": "m01_low_rank_init",
+      "order_index": 1,
+      "title": "Low-Rank Parameter Init (Frozen Base + Zero B)",
+      "description": "Initialize a frozen nn.Linear base layer with Gaussian A (r x in_f) and zero-initialized B (out_f x r).",
+      "expected_shape": "A:(r, in), B:(out, r)",
+      "hint": "Set self.base.weight.requires_grad = False, self.A = nn.Parameter(torch.randn(r, in_f) * 0.01), self.B = nn.Parameter(torch.zeros(out_f, r)).",
+      "starter_code": "import torch\nimport torch.nn as nn\n\nclass LoRAInit(nn.Module):\n    def __init__(self, in_f, out_f, r=8, alpha=16):\n        super().__init__()\n        self.base = nn.Linear(in_f, out_f)\n        # TODO: freeze base weight, init A (random) and B (zeros), set scale\n        self.A = None\n        self.B = None\n        self.scale = 1.0\n",
+      "solution_code": "import torch\nimport torch.nn as nn\n\nclass LoRAInit(nn.Module):\n    def __init__(self, in_f, out_f, r=8, alpha=16):\n        super().__init__()\n        self.base = nn.Linear(in_f, out_f)\n        self.base.weight.requires_grad = False\n        self.A = nn.Parameter(torch.randn(r, in_f) * 0.01)\n        self.B = nn.Parameter(torch.zeros(out_f, r))\n        self.scale = alpha / r\n",
+      "unit_tests": "m = LoRAInit(32, 16, r=4, alpha=8)\nassert m.base.weight.requires_grad is False\nassert m.A.shape == (4, 32) and m.B.shape == (16, 4) and torch.allclose(m.B, torch.zeros(16, 4))\nassert abs(m.scale - 2.0) < 1e-6\n"
+    },
+    {
+      "problem_id": "m02_lora_forward",
+      "order_index": 2,
+      "title": "LoRA Linear Forward Pass",
+      "description": "Compute h = base(x) + (x @ A.T @ B.T) * (alpha / r).",
+      "expected_shape": "(B, T, D_out)",
+      "hint": "delta = (x @ self.A.T @ self.B.T) * self.scale; return self.base(x) + delta.",
+      "starter_code": "import torch\nimport torch.nn as nn\n\nclass LoRALinear(nn.Module):\n    def __init__(self, in_f, out_f, r=8, alpha=16):\n        super().__init__()\n        self.base = nn.Linear(in_f, out_f)\n        self.base.weight.requires_grad = False\n        self.A = nn.Parameter(torch.randn(r, in_f) * 0.01)\n        self.B = nn.Parameter(torch.zeros(out_f, r))\n        self.scale = alpha / r\n\n    def forward(self, x):\n        # TODO: return base(x) + low-rank delta\n        return self.base(x)\n",
+      "solution_code": "import torch\nimport torch.nn as nn\n\nclass LoRALinear(nn.Module):\n    def __init__(self, in_f, out_f, r=8, alpha=16):\n        super().__init__()\n        self.base = nn.Linear(in_f, out_f)\n        self.base.weight.requires_grad = False\n        self.A = nn.Parameter(torch.randn(r, in_f) * 0.01)\n        self.B = nn.Parameter(torch.zeros(out_f, r))\n        self.scale = alpha / r\n\n    def forward(self, x):\n        return self.base(x) + (x @ self.A.T @ self.B.T) * self.scale\n",
+      "unit_tests": "l = LoRALinear(32, 16, r=4, alpha=8)\nx = torch.randn(2, 5, 32)\nassert torch.allclose(l(x), l.base(x))\nl.B = nn.Parameter(torch.ones(16, 4))\nassert not torch.allclose(l(x), l.base(x))\n"
+    },
+    {
+      "problem_id": "m03_weight_merging",
+      "order_index": 3,
+      "title": "Zero-Latency Inference Weight Merging",
+      "description": "Merge low-rank adapters into the base weight: W_merged = W_0 + (alpha / r) * (B @ A).",
+      "expected_shape": "(out_f, in_f)",
+      "hint": "return W0 + (B @ A) * (alpha / r).",
+      "starter_code": "import torch\n\ndef merge_lora_weights(W0, A, B, alpha, r):\n    # TODO: merge adapter into W0 for zero inference overhead\n    return W0\n",
+      "solution_code": "import torch\n\ndef merge_lora_weights(W0, A, B, alpha, r):\n    return W0 + (B @ A) * (alpha / r)\n",
+      "unit_tests": "W0, A, B = torch.randn(16, 32), torch.randn(4, 32), torch.randn(16, 4)\nx = torch.randn(3, 32)\nWm = merge_lora_weights(W0, A, B, 8, 4)\nassert torch.allclose(x @ Wm.T, x @ W0.T + (x @ A.T @ B.T) * 2.0, atol=1e-3)\n"
+    },
+    {
+      "problem_id": "m04_weight_unmerging",
+      "order_index": 4,
+      "title": "Reversible Adapter Unmerging",
+      "description": "Recover original W_0 from merged weight W_merged so multiple LoRA adapters can be hot-swapped.",
+      "expected_shape": "(out_f, in_f)",
+      "hint": "return W_merged - (B @ A) * (alpha / r).",
+      "starter_code": "import torch\n\ndef unmerge_lora_weights(W_merged, A, B, alpha, r):\n    # TODO: subtract scaled B @ A from W_merged\n    return W_merged\n",
+      "solution_code": "import torch\n\ndef unmerge_lora_weights(W_merged, A, B, alpha, r):\n    return W_merged - (B @ A) * (alpha / r)\n",
+      "unit_tests": "W0, A, B = torch.randn(16, 32), torch.randn(4, 32), torch.randn(16, 4)\nWm = W0 + (B @ A) * 2.0\nassert torch.allclose(unmerge_lora_weights(Wm, A, B, 8, 4), W0, atol=1e-4)\n"
+    },
+    {
+      "problem_id": "m05_parameter_efficiency",
+      "order_index": 5,
+      "title": "Parameter Compression Ratio Calculator",
+      "description": "Return (trainable_params, reduction_ratio) where trainable = r*(in_f + out_f) and ratio = (in_f*out_f)/trainable.",
+      "expected_shape": "(int, float)",
+      "hint": "trainable = r * (in_f + out_f); ratio = (in_f * out_f) / trainable.",
+      "starter_code": "def lora_param_stats(in_f, out_f, r):\n    # TODO: return (trainable_params, compression_ratio)\n    return 0, 0.0\n",
+      "solution_code": "def lora_param_stats(in_f, out_f, r):\n    trainable = r * (in_f + out_f)\n    return trainable, (in_f * out_f) / float(trainable)\n",
+      "unit_tests": "tr, ratio = lora_param_stats(4096, 4096, 8)\nassert tr == 65536 and abs(ratio - 256.0) < 1e-6\n"
+    }
+  ]
+}
