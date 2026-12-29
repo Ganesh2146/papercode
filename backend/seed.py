@@ -23,6 +23,9 @@ def _ensure_schema_upgrades():
         stmts.append("ALTER TABLE users ADD COLUMN roll_no VARCHAR(64) NOT NULL DEFAULT ''")
     if "is_active" not in existing_cols:
         stmts.append("ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE")
+    for hcol in ("leetcode_handle", "codechef_handle", "codeforces_handle", "gfg_handle"):
+        if hcol not in existing_cols:
+            stmts.append(f"ALTER TABLE users ADD COLUMN {hcol} VARCHAR(80) NOT NULL DEFAULT ''")
     with engine.begin() as conn:
         for sql in stmts:
             conn.execute(text(sql))
@@ -43,6 +46,12 @@ def _ensure_schema_upgrades():
             with engine.begin() as conn:
                 for sql in c_stmts:
                     conn.execute(text(sql))
+
+    if "course_days" in insp.get_table_names():
+        day_cols = {c["name"] for c in insp.get_columns("course_days")}
+        if "module_id" not in day_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE course_days ADD COLUMN module_id INTEGER"))
 
 
 def seed_database(db: Session | None = None):

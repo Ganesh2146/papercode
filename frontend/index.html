@@ -395,6 +395,7 @@
         <button type="button" data-nav="leaderboard" class="pc-nav-link px-3 py-1.5">Leaderboard</button>
         <button type="button" data-nav="pricing" class="pc-nav-link px-3 py-1.5">Pricing</button>
         <button type="button" data-nav="qbank" class="pc-nav-link px-3 py-1.5">Question Bank</button>
+        <button type="button" id="desktopCoursesNavBtn" data-nav="courses" style="display:none;" class="pc-nav-link px-3 py-1.5 flex items-center gap-1"><i data-lucide="book-open-check" class="w-3.5 h-3.5"></i>Courses &amp; Attendance</button>
         <button type="button" id="desktopCollegeNavBtn" data-nav="college" style="display:none;" class="pc-nav-link px-3 py-1.5 flex items-center gap-1"><i data-lucide="building-2" class="w-3.5 h-3.5"></i>College</button>
         <button type="button" id="desktopAdminNavBtn" data-nav="admin" class="pc-nav-link px-3 py-1.5 flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Admin</button>
       </nav>
@@ -420,6 +421,7 @@
       <button type="button" data-nav="leaderboard" class="pc-nav-link w-full text-left px-3 py-2 text-sm">Leaderboard &amp; Progress</button>
       <button type="button" data-nav="pricing" class="pc-nav-link w-full text-left px-3 py-2 text-sm">Pricing</button>
       <button type="button" data-nav="qbank" class="pc-nav-link w-full text-left px-3 py-2 text-sm">Question Bank</button>
+      <button type="button" id="mobileCoursesNavBtn" data-nav="courses" style="display:none;" class="pc-nav-link w-full text-left px-3 py-2 text-sm">Courses &amp; Attendance</button>
       <button type="button" id="mobileCollegeNavBtn" data-nav="college" style="display:none;" class="pc-nav-link w-full text-left px-3 py-2 text-sm">College Panel</button>
       <button type="button" id="mobileAdminNavBtn" data-nav="admin" class="pc-nav-link w-full text-left px-3 py-2 text-sm">Admin CMS</button>
       <div id="mobileAuthSlot" class="pt-1 border-t space-y-1" style="border-color: var(--border-color);"></div>
@@ -6004,6 +6006,231 @@ exec(${JSON.stringify(testSuite)}, _ns)
       render();
     }
 
+    const LOCAL_COURSES_KEY = 'papercode_local_courses_v1';
+    const LOCAL_ATT_KEY = 'papercode_local_attendance_v1';
+    const LOCAL_EXT_KEY = 'papercode_local_ext_profiles_v1';
+
+    function loadLocalCourses() {
+      try { return JSON.parse(localStorage.getItem(LOCAL_COURSES_KEY) || '[]'); } catch { return []; }
+    }
+    function saveLocalCourses(list) {
+      try { localStorage.setItem(LOCAL_COURSES_KEY, JSON.stringify(list || [])); } catch {}
+    }
+    function loadLocalAttendance() {
+      try { return JSON.parse(localStorage.getItem(LOCAL_ATT_KEY) || '[]'); } catch { return []; }
+    }
+    function saveLocalAttendance(list) {
+      try { localStorage.setItem(LOCAL_ATT_KEY, JSON.stringify(list || [])); } catch {}
+    }
+    function loadLocalExtMap() {
+      try { return JSON.parse(localStorage.getItem(LOCAL_EXT_KEY) || '{}'); } catch { return {}; }
+    }
+    function saveLocalExtMap(obj) {
+      try { localStorage.setItem(LOCAL_EXT_KEY, JSON.stringify(obj || {})); } catch {}
+    }
+
+    function normalizeExtProblemKey(platform, raw) {
+      const s = String(raw || '').trim().toLowerCase();
+      if (!s) return '';
+      if (s.includes('leetcode.com/problems/')) return s.split('leetcode.com/problems/')[1].split('/')[0].split('?')[0].trim();
+      if (s.includes('codeforces.com/')) {
+        const m = s.match(/(?:contest|problemset\/problem)\/(\d+)\/(?:problem\/)?([a-z0-9]+)/);
+        if (m) return `${m[1]}${m[2]}`;
+      }
+      if (s.includes('codechef.com/problems/')) return s.split('codechef.com/problems/')[1].split('/')[0].split('?')[0].trim();
+      if (s.includes('geeksforgeeks.org/problems/')) return s.split('geeksforgeeks.org/problems/')[1].split('/')[0].split('?')[0].trim();
+      return s.replace(/^\/+|\/+$/g, '');
+    }
+
+    function getCurrentExtData() {
+      const u = state.authUser;
+      if (!u) return { profiles: { leetcode: '', codechef: '', codeforces: '', gfg: '' }, solved: [] };
+      if (u.external_profiles && Array.isArray(u.external_solved)) {
+        return { profiles: u.external_profiles, solved: u.external_solved };
+      }
+      const mp = loadLocalExtMap();
+      const key = String(u.email || u.username || 'guest').toLowerCase();
+      const rec = mp[key] || { profiles: { leetcode: '', codechef: '', codeforces: '', gfg: '' }, solved: [] };
+      return rec;
+    }
+
+    function isPracticeSolved(platform, slugOrUrl) {
+      const ext = getCurrentExtData();
+      const plat = String(platform || 'leetcode').toLowerCase();
+      const pkey = normalizeExtProblemKey(plat, slugOrUrl);
+      return (ext.solved || []).some(x => String(x.platform).toLowerCase() === plat && String(x.problem_key).toLowerCase() === pkey);
+    }
+
+    function buildPracticeUrl(platform, slug, explicitUrl) {
+      if (explicitUrl && /^https?:\/\//i.test(explicitUrl)) return explicitUrl;
+      const p = String(platform || 'leetcode').toLowerCase();
+      const k = normalizeExtProblemKey(p, slug);
+      if (!k) return '#';
+      if (p === 'leetcode') return `https://leetcode.com/problems/${k}/`;
+      if (p === 'codechef') return `https://www.codechef.com/problems/${k.toUpperCase()}`;
+      if (p === 'codeforces') {
+        const m = k.match(/^(\d+)([a-z0-9]+)$/i);
+        return m ? `https://codeforces.com/problemset/problem/${m[1]}/${m[2].toUpperCase()}` : `https://codeforces.com/problemset`;
+      }
+      if (p === 'gfg') return `https://www.geeksforgeeks.org/problems/${k}/1`;
+      return '#';
+    }
+
+    function getActiveCollegeContextId() {
+      if (!state.authUser) return null;
+      if (state.authUser.role === 'college_admin' || state.authUser.role === 'student') return state.authUser.college_id;
+      return state.selectedCollegeId || (state.adminColleges && state.adminColleges[0] ? state.adminColleges[0].id : null);
+    }
+
+    async function refreshCollegeCourses() {
+      if (!state.authUser) return;
+      const cid = getActiveCollegeContextId();
+      if (!cid) { state.collegeCourses = []; render(); return; }
+      const online = await detectBackendApi();
+      if (online && state.authToken && !state.authToken.startsWith('local-')) {
+        try {
+          const res = await fetch(`/api/college/courses?college_id=${encodeURIComponent(cid)}`, { headers: authHeaders() });
+          if (res.ok) {
+            const data = await res.json();
+            state.collegeCourses = data.courses || [];
+            if (!state.activeCourseId && state.collegeCourses.length) state.activeCourseId = state.collegeCourses[0].id;
+            render();
+            return;
+          }
+        } catch {}
+      }
+      const localAll = loadLocalCourses().filter(c => String(c.college_id) === String(cid));
+      state.collegeCourses = localAll.map(c => ({
+        ...c,
+        days: (c.days || []).map(d => ({
+          ...d,
+          practice_assignments: (d.practice_assignments || []).map(p => ({
+            ...p,
+            solved: isPracticeSolved(p.platform, p.slug || p.url || p.title)
+          })),
+          feedback_count: (d.feedbacks || []).length,
+          avg_rating: (d.feedbacks || []).length ? Number(((d.feedbacks || []).reduce((a, b) => a + Number(b.rating || 5), 0) / d.feedbacks.length).toFixed(1)) : 0,
+          my_feedback: (d.feedbacks || []).find(f => f.username === state.authUser.username) || null
+        }))
+      }));
+      if (!state.activeCourseId && state.collegeCourses.length) state.activeCourseId = state.collegeCourses[0].id;
+      render();
+    }
+
+    async function refreshCollegeAttendance() {
+      if (!state.authUser || !['admin', 'college_admin'].includes(state.authUser.role)) return;
+      const cid = getActiveCollegeContextId();
+      if (!cid) { state.attendanceData = null; render(); return; }
+      const online = await detectBackendApi();
+      if (online && state.authToken && !state.authToken.startsWith('local-')) {
+        try {
+          const qs = new URLSearchParams({ college_id: String(cid) });
+          if (state.attendanceFilterCourseId) qs.set('course_id', String(state.attendanceFilterCourseId));
+          if (state.attendanceFilterFrom) qs.set('date_from', state.attendanceFilterFrom);
+          if (state.attendanceFilterTo) qs.set('date_to', state.attendanceFilterTo);
+          const res = await fetch(`/api/college/attendance?${qs.toString()}`, { headers: authHeaders() });
+          if (res.ok) {
+            state.attendanceData = await res.json();
+            render();
+            return;
+          }
+        } catch {}
+      }
+      // Standalone local calculation
+      const students = (state.collegeStudents || []).filter(s => String(s.college_id) === String(cid));
+      const totalStudents = students.length;
+      const coursesMap = Object.fromEntries(loadLocalCourses().map(c => [String(c.id), c.title]));
+      let sessions = loadLocalAttendance().filter(s => String(s.college_id) === String(cid));
+      if (state.attendanceFilterCourseId) sessions = sessions.filter(s => String(s.course_id) === String(state.attendanceFilterCourseId));
+      if (state.attendanceFilterFrom) sessions = sessions.filter(s => !s.session_date || s.session_date >= state.attendanceFilterFrom);
+      if (state.attendanceFilterTo) sessions = sessions.filter(s => !s.session_date || s.session_date <= state.attendanceFilterTo);
+
+      let presentSum = 0, possibleSum = 0;
+      const outSessions = sessions.map(s => {
+        const recs = s.records || {};
+        const roster = students.map(st => {
+          const r = recs[String(st.id)] || recs[String(st.email)] || null;
+          return {
+            user_id: st.id,
+            username: st.username,
+            email: st.email,
+            roll_no: st.roll_no || '',
+            status: r ? r.status : 'absent',
+            marked_via: r ? r.marked_via : '',
+            marked_at: r ? r.marked_at : ''
+          };
+        });
+        const pCnt = roster.filter(r => r.status === 'present').length;
+        const aCnt = Math.max(0, totalStudents - pCnt);
+        presentSum += pCnt;
+        possibleSum += totalStudents;
+        return {
+          ...s,
+          course_title: coursesMap[String(s.course_id)] || 'Course',
+          present_count: pCnt,
+          absent_count: aCnt,
+          unmarked_flag: Boolean((!s.is_open) && totalStudents > 0 && pCnt === 0),
+          roster
+        };
+      });
+      const rate = possibleSum > 0 ? Number(((presentSum / possibleSum) * 100).toFixed(1)) : 0;
+      state.attendanceData = {
+        college_id: cid,
+        kpis: {
+          total_students: totalStudents,
+          present_count: presentSum,
+          absent_count: Math.max(0, possibleSum - presentSum),
+          attendance_rate: rate,
+          sessions_covered: outSessions.length
+        },
+        sessions: outSessions
+      };
+      render();
+    }
+
+    async function refreshStudentAttendance() {
+      if (!state.authUser) return;
+      const cid = state.authUser.college_id;
+      if (!cid) { state.studentAttendanceHistory = { records: [], present_count: 0, total_sessions: 0, attendance_rate: 0 }; render(); return; }
+      const online = await detectBackendApi();
+      if (online && state.authToken && !state.authToken.startsWith('local-')) {
+        try {
+          const res = await fetch('/api/student/attendance/history', { headers: authHeaders() });
+          if (res.ok) {
+            state.studentAttendanceHistory = await res.json();
+            render();
+            return;
+          }
+        } catch {}
+      }
+      const coursesMap = Object.fromEntries(loadLocalCourses().map(c => [String(c.id), c.title]));
+      const sessions = loadLocalAttendance().filter(s => String(s.college_id) === String(cid));
+      let presentCnt = 0;
+      const records = sessions.map(s => {
+        const recs = s.records || {};
+        const r = recs[String(state.authUser.id)] || recs[String(state.authUser.email)] || null;
+        const st = r ? r.status : 'absent';
+        if (st === 'present') presentCnt += 1;
+        return {
+          session_id: s.id,
+          course_title: coursesMap[String(s.course_id)] || 'Course',
+          title: s.title,
+          session_date: s.session_date,
+          status: st,
+          marked_via: r ? r.marked_via : '',
+          is_open: Boolean(s.is_open)
+        };
+      });
+      const total = records.length;
+      state.studentAttendanceHistory = {
+        records,
+        present_count: presentCnt,
+        total_sessions: total,
+        attendance_rate: total > 0 ? Number(((presentCnt / total) * 100).toFixed(1)) : 0
+      };
+      render();
+    }
+
     function downloadSampleStudentsCsv() {
       const sample = [
         'username,email,password,roll_no,tier',
@@ -6771,7 +6998,29 @@ exec(${JSON.stringify(testSuite)}, _ns)
       mcqSelections: {},
       adminUserFilterRole: 'all',
       collegeApprovalsDraft: { approved_papers: [], approved_roadmaps: [], approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true } },
-      collegeApprovalsSearch: ''
+      collegeApprovalsSearch: '',
+      collegeCourses: [],
+      activeCourseId: null,
+      activeDayId: null,
+      attendanceData: null,
+      attendanceFilterCourseId: '',
+      attendanceFilterFrom: '',
+      attendanceFilterTo: '',
+      activeAttendanceSessionId: null,
+      studentAttendanceHistory: null,
+      studentCheckinMsg: '',
+      externalSyncMsg: '',
+      lmsExpandedModules: {},
+      lmsExpandedDays: {},
+      lmsDayMainTab: {},
+      lmsDayLearnSubTab: {},
+      lmsDayAssignSubTab: {},
+      lmsShowCreateModule: false,
+      lmsAddChapterModuleId: null,
+      lmsCodingDrafts: {},
+      lmsCodingResults: {},
+      lmsMcqPicks: {},
+      lmsMcqChecked: {}
     };
 
     function loadState() {
@@ -6913,6 +7162,11 @@ exec(${JSON.stringify(testSuite)}, _ns)
       const mCol = document.getElementById('mobileCollegeNavBtn');
       if (dCol) dCol.style.display = (isCollegeAdmin || isAdmin) ? '' : 'none';
       if (mCol) mCol.style.display = (isCollegeAdmin || isAdmin) ? '' : 'none';
+      const showCoursesNav = Boolean(state.authUser && (state.authUser.college_id || isCollegeAdmin || isAdmin));
+      const dCrs = document.getElementById('desktopCoursesNavBtn');
+      const mCrs = document.getElementById('mobileCoursesNavBtn');
+      if (dCrs) dCrs.style.display = showCoursesNav ? '' : 'none';
+      if (mCrs) mCrs.style.display = showCoursesNav ? '' : 'none';
 
       const slot = document.getElementById('navAuthSlot');
       if (slot) {
@@ -8975,6 +9229,48 @@ Return ONLY valid JSON with this exact schema:
             </div>
           </div>
 
+          <!-- Linked External Coding Profiles (LeetCode, CodeChef, Codeforces, GFG) -->
+          <div class="pc-card p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-[10px] font-mono-ui uppercase tracking-wider text-accent font-bold">Practice Assignment Verification</div>
+                <h2 class="font-display font-bold text-xl text-primary">Linked External Coding Profiles</h2>
+                <p class="text-xs text-secondary mt-0.5">Link your handles from LeetCode, CodeChef, Codeforces, and GeeksforGeeks (GFG) to track your solved status on college Practice Assignments.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono-ui px-2.5 py-1 bg-accent-soft text-accent font-bold" style="border-radius: var(--radius-pill);">
+                  ${(getCurrentExtData().solved || []).length} Tracked Solved
+                </span>
+                <button type="button" id="syncExternalProfilesBtn" class="pc-btn-secondary px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-accent"></i> Sync Solved Problems
+                </button>
+              </div>
+            </div>
+            ${state.externalSyncMsg ? `<div class="p-2.5 text-xs bg-accent-soft text-accent font-medium" style="border-radius: var(--radius-sm);">${escapeHtml(state.externalSyncMsg)}</div>` : ''}
+            <form id="externalProfilesForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">LeetCode Handle</label>
+                <input type="text" name="leetcode" value="${escapeHtml((getCurrentExtData().profiles || {}).leetcode || '')}" placeholder="e.g. ganesh_lc" class="pc-input w-full px-3 py-2 text-xs font-mono-ui" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">CodeChef Handle</label>
+                <input type="text" name="codechef" value="${escapeHtml((getCurrentExtData().profiles || {}).codechef || '')}" placeholder="e.g. ganesh_cc" class="pc-input w-full px-3 py-2 text-xs font-mono-ui" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Codeforces Handle</label>
+                <input type="text" name="codeforces" value="${escapeHtml((getCurrentExtData().profiles || {}).codeforces || '')}" placeholder="e.g. tourist" class="pc-input w-full px-3 py-2 text-xs font-mono-ui" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">GeeksforGeeks (GFG) Handle</label>
+                <input type="text" name="gfg" value="${escapeHtml((getCurrentExtData().profiles || {}).gfg || '')}" placeholder="e.g. ganesh_gfg" class="pc-input w-full px-3 py-2 text-xs font-mono-ui" />
+              </div>
+              <div class="sm:col-span-2 lg:col-span-4 flex items-center justify-between pt-1">
+                <span class="text-[11px] text-muted">Codeforces &amp; LeetCode auto-sync solved problems on FastAPI; CodeChef &amp; GFG handles link directly to your Practice Assignments.</span>
+                <button type="submit" class="pc-btn-primary px-4 py-2 text-xs font-bold">Save External Profiles</button>
+              </div>
+            </form>
+          </div>
+
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="font-display text-xl font-bold text-primary">Tracks Progress & History</h2>
@@ -9340,6 +9636,12 @@ Return ONLY valid JSON with this exact schema:
               <button type="button" data-college-tab="approvals" class="pc-pill px-4 py-2 text-xs font-bold ${state.collegeTab === 'approvals' ? 'pc-pill-active' : 'text-secondary'}">
                 Content Approvals (${(state.collegeApprovalsDraft.approved_papers || []).length} Papers · ${(state.collegeApprovalsDraft.approved_roadmaps || []).length} Tracks)
               </button>
+              <button type="button" data-college-tab="courses" class="pc-pill px-4 py-2 text-xs font-bold ${state.collegeTab === 'courses' ? 'pc-pill-active' : 'text-secondary'}">
+                Courses &amp; Days (${(state.collegeCourses || []).length})
+              </button>
+              <button type="button" data-college-tab="attendance" class="pc-pill px-4 py-2 text-xs font-bold ${state.collegeTab === 'attendance' ? 'pc-pill-active' : 'text-secondary'}">
+                Attendance (${state.attendanceData && state.attendanceData.kpis ? state.attendanceData.kpis.sessions_covered : 0})
+              </button>
             </div>
 
             ${(!state.collegeTab || state.collegeTab === 'students') ? `
@@ -9518,8 +9820,995 @@ Return ONLY valid JSON with this exact schema:
                   `}
                 </div>
               </div>
-            ` : state.collegeTab === 'approvals' ? renderCollegeApprovalsSection() : renderQuestionBankManagerSection('college', activeBankId)}
+            ` : state.collegeTab === 'approvals' ? renderCollegeApprovalsSection() : state.collegeTab === 'courses' ? renderCollegeCoursesSection() : state.collegeTab === 'attendance' ? renderCollegeAttendanceSection() : renderQuestionBankManagerSection('college', activeBankId)}
           `}
+        </div>
+      `;
+    }
+
+    function parseResourceList(fieldVal, listVal) {
+      if (Array.isArray(listVal) && listVal.length) return listVal;
+      if (Array.isArray(fieldVal)) return fieldVal;
+      const s = String(fieldVal || '').trim();
+      if (!s) return [];
+      try {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) {
+          return parsed.map((it, i) => typeof it === 'string'
+            ? { id: `it_${i+1}`, title: it, detail: '', url: '' }
+            : { id: it.id || `it_${i+1}`, title: it.title || '', detail: it.detail || '', url: it.url || '' });
+        }
+      } catch {}
+      return s.split(/\r?\n/).map(x => x.trim()).filter(Boolean).map((t, i) => ({ id: `it_${i+1}`, title: t, detail: '', url: '' }));
+    }
+
+    function getCourseModulesNormalized(course) {
+      const mods = Array.isArray(course.modules) ? course.modules.map(m => ({ ...m, days: Array.isArray(m.days) ? m.days : [] })) : [];
+      const allDays = Array.isArray(course.days) ? course.days : [];
+      const assignedIds = new Set();
+      mods.forEach(m => {
+        if (!m.days.length) {
+          m.days = allDays.filter(d => String(d.module_id) === String(m.id));
+        }
+        m.days.forEach(d => assignedIds.add(String(d.id)));
+      });
+      const unassigned = allDays.filter(d => !assignedIds.has(String(d.id)));
+      if (unassigned.length > 0 || mods.length === 0) {
+        if (unassigned.length > 0) {
+          mods.push({ id: '__general__', course_id: course.id, title: 'General Curriculum', duration_label: `${unassigned.length} Days`, order_index: 999, days: unassigned, isVirtual: true });
+        }
+      }
+      return mods;
+    }
+
+    function renderStarBar(avg) {
+      const filled = Math.round(Number(avg || 0));
+      let out = '';
+      for (let i = 1; i <= 5; i++) {
+        out += `<span class="${i <= filled ? 'text-amber-400' : 'text-muted'}">★</span>`;
+      }
+      return `<span class="text-xs tracking-tight">${out}</span>`;
+    }
+
+    async function persistDayMutation(courseId, dayId, mutatorFn, successToast) {
+      const courses = state.collegeCourses || [];
+      const course = courses.find(c => String(c.id) === String(courseId));
+      if (!course) return;
+      const allDays = course.days || [];
+      const day = allDays.find(d => String(d.id) === String(dayId));
+      if (!day) return;
+
+      // Clone and mutate
+      const draft = {
+        module_id: day.module_id || null,
+        day_number: Number(day.day_number || 1),
+        title: day.title || 'Untitled Chapter',
+        session_date: day.session_date || '',
+        status: day.status || 'Scheduled',
+        class_topics_list: parseResourceList(day.class_topics, day.class_topics_list).map(x => ({ ...x })),
+        notes_list: parseResourceList(day.notes, day.notes_list).map(x => ({ ...x })),
+        self_learning_list: parseResourceList(day.self_learning, day.self_learning_list).map(x => ({ ...x })),
+        coding_assignments: (day.coding_assignments || []).map(x => ({ ...x })),
+        mcq_assignments: (day.mcq_assignments || []).map(x => ({ ...x })),
+        practice_assignments: (day.practice_assignments || []).map(x => ({ ...x })),
+        external_assignments: (day.external_assignments || []).map(x => ({ ...x }))
+      };
+      mutatorFn(draft);
+
+      const payload = {
+        module_id: draft.module_id && draft.module_id !== '__general__' ? Number(draft.module_id) : null,
+        day_number: draft.day_number,
+        title: draft.title,
+        session_date: draft.session_date,
+        status: draft.status,
+        class_topics: draft.class_topics_list,
+        notes: draft.notes_list,
+        self_learning: draft.self_learning_list,
+        coding_assignments: draft.coding_assignments,
+        mcq_assignments: draft.mcq_assignments,
+        practice_assignments: draft.practice_assignments,
+        external_assignments: draft.external_assignments
+      };
+
+      if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+        const res = await fetch(`/api/college/days/${encodeURIComponent(dayId)}`, {
+          method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.detail || 'Could not update chapter', 'error'); return; }
+      } else {
+        const localAll = loadLocalCourses();
+        const lc = localAll.find(x => String(x.id) === String(courseId));
+        if (lc) {
+          const ld = (lc.days || []).find(x => String(x.id) === String(dayId));
+          if (ld) {
+            ld.module_id = draft.module_id;
+            ld.day_number = draft.day_number;
+            ld.title = draft.title;
+            ld.session_date = draft.session_date;
+            ld.status = draft.status;
+            ld.class_topics = JSON.stringify(draft.class_topics_list);
+            ld.class_topics_list = draft.class_topics_list;
+            ld.notes = JSON.stringify(draft.notes_list);
+            ld.notes_list = draft.notes_list;
+            ld.self_learning = JSON.stringify(draft.self_learning_list);
+            ld.self_learning_list = draft.self_learning_list;
+            ld.coding_assignments = draft.coding_assignments;
+            ld.mcq_assignments = draft.mcq_assignments;
+            ld.practice_assignments = draft.practice_assignments;
+            ld.external_assignments = draft.external_assignments;
+            saveLocalCourses(localAll);
+          }
+        }
+      }
+      if (successToast) showToast(successToast, 'success');
+      refreshCollegeCourses();
+    }
+
+    function renderChapterCardHtml(course, day, isAdminMode) {
+      const dk = String(day.id);
+      const isExpanded = state.lmsExpandedDays[dk] !== undefined ? Boolean(state.lmsExpandedDays[dk]) : false;
+      const mainTab = state.lmsDayMainTab[dk] || 'learn';
+      const learnSub = state.lmsDayLearnSubTab[dk] || 'topics';
+      const assignSub = state.lmsDayAssignSubTab[dk] || 'coding';
+
+      const topicsList = parseResourceList(day.class_topics, day.class_topics_list);
+      const notesList = parseResourceList(day.notes, day.notes_list);
+      const selfList = parseResourceList(day.self_learning, day.self_learning_list);
+      const codingList = Array.isArray(day.coding_assignments) ? day.coding_assignments : [];
+      const mcqList = Array.isArray(day.mcq_assignments) ? day.mcq_assignments : [];
+      const practiceList = Array.isArray(day.practice_assignments) ? day.practice_assignments : [];
+      const externalList = Array.isArray(day.external_assignments) ? day.external_assignments : [];
+
+      return `
+        <div class="border transition ${isExpanded ? 'border-accent' : ''}" style="border-radius: var(--radius-md); border-color: ${isExpanded ? 'var(--accent)' : 'var(--border-color)'}; background: var(--bg-surface);">
+          <!-- Chapter Header Bar (AlgoTutor-style) -->
+          <div class="p-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer" data-lms-toggle-day="${dk}">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style="background: var(--accent);">
+                <i data-lucide="book-open" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-display font-bold text-sm sm:text-base text-accent truncate">Day ${day.day_number} - ${escapeHtml(day.title)}</div>
+                <div class="text-[11px] font-mono-ui text-muted">${topicsList.length} Topics · ${codingList.length} Coding · ${mcqList.length} MCQs · ${practiceList.length} Practice</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex flex-col items-end">
+                <span class="text-[10px] font-mono-ui px-2.5 py-0.5 font-bold ${day.status === 'Completed' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}" style="border-radius: var(--radius-pill);">
+                  ${day.status === 'Completed' ? '✓ Completed' : '● Scheduled'}
+                </span>
+                <div class="mt-0.5">${renderStarBar(day.avg_rating || 0)}</div>
+              </div>
+              ${day.session_date ? `<span class="text-[11px] font-mono-ui px-2.5 py-1 pc-subtle text-secondary">${escapeHtml(day.session_date)}</span>` : ''}
+              ${isAdminMode ? `
+                <button type="button" data-lms-toggle-status-course="${course.id}" data-lms-toggle-status-day="${dk}" data-lms-next-status="${day.status === 'Completed' ? 'Scheduled' : 'Completed'}" class="pc-btn-secondary px-2 py-1 text-[10px] font-bold" title="Toggle Completed/Scheduled">
+                  ${day.status === 'Completed' ? 'Mark Scheduled' : 'Mark Completed'}
+                </button>
+                <button type="button" data-delete-day="${dk}" class="pc-btn-secondary px-2 py-1 text-[10px] text-danger font-bold" title="Delete Chapter">Delete</button>
+              ` : ''}
+              <span class="text-muted text-xs font-bold px-1">${isExpanded ? '▲' : '▼'}</span>
+            </div>
+          </div>
+
+          ${isExpanded ? `
+            <div class="border-t p-4 sm:p-5 space-y-4" style="border-color: var(--border-color); background: var(--bg-canvas);">
+              <!-- Primary 3 Tabs: Learning & Resources | Assignments | Feedback -->
+              <div class="flex flex-wrap gap-2 p-1.5 pc-card" style="border-radius: var(--radius-sm);">
+                <button type="button" data-lms-day-tab="${dk}" data-tab-val="learn" class="px-4 py-2 text-xs font-bold rounded transition ${mainTab === 'learn' ? 'pc-btn-primary' : 'text-secondary hover:text-primary'}">
+                  Learning &amp; Resources
+                </button>
+                <button type="button" data-lms-day-tab="${dk}" data-tab-val="assignments" class="px-4 py-2 text-xs font-bold rounded transition ${mainTab === 'assignments' ? 'pc-btn-primary' : 'text-secondary hover:text-primary'}">
+                  Assignments (${codingList.length + mcqList.length + practiceList.length + externalList.length})
+                </button>
+                <button type="button" data-lms-day-tab="${dk}" data-tab-val="feedback" class="px-4 py-2 text-xs font-bold rounded transition ${mainTab === 'feedback' ? 'pc-btn-primary' : 'text-secondary hover:text-primary'}">
+                  Feedback (${day.feedback_count || 0})
+                </button>
+              </div>
+
+              ${mainTab === 'learn' ? `
+                <!-- Sub-tabs: Class Topics | Notes | Self Learning -->
+                <div class="flex flex-wrap gap-2 p-1.5 pc-subtle" style="border-radius: var(--radius-sm);">
+                  <button type="button" data-lms-learn-sub="${dk}" data-sub-val="topics" class="px-3.5 py-1.5 text-xs font-bold rounded ${learnSub === 'topics' ? 'pc-btn-primary' : 'text-secondary'}">
+                    Class Topics (${topicsList.length})
+                  </button>
+                  <button type="button" data-lms-learn-sub="${dk}" data-sub-val="notes" class="px-3.5 py-1.5 text-xs font-bold rounded ${learnSub === 'notes' ? 'pc-btn-primary' : 'text-secondary'}">
+                    Notes (${notesList.length})
+                  </button>
+                  <button type="button" data-lms-learn-sub="${dk}" data-sub-val="self" class="px-3.5 py-1.5 text-xs font-bold rounded ${learnSub === 'self' ? 'pc-btn-primary' : 'text-secondary'}">
+                    Self Learning (${selfList.length})
+                  </button>
+                </div>
+
+                ${learnSub === 'topics' ? `
+                  <div class="space-y-2">
+                    ${topicsList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No class topics added for this day yet.</div>` : topicsList.map((t, idx) => `
+                      <div class="pc-card p-3.5 flex items-center justify-between gap-3">
+                        <div class="flex items-start gap-2.5 min-w-0">
+                          <span class="text-accent font-bold mt-0.5">✓</span>
+                          <div class="min-w-0">
+                            <div class="text-xs sm:text-sm font-semibold text-primary">${escapeHtml(t.title)}</div>
+                            ${t.detail ? `<div class="text-xs text-secondary mt-0.5">${escapeHtml(t.detail)}</div>` : ''}
+                          </div>
+                        </div>
+                        ${isAdminMode ? `<button type="button" data-lms-del-res-course="${course.id}" data-lms-del-res-day="${dk}" data-lms-del-res-kind="topics" data-lms-del-res-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline shrink-0">Delete</button>` : ''}
+                      </div>
+                    `).join('')}
+                    ${isAdminMode ? `
+                      <form class="lmsAddResourceForm pc-card p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end" data-course-id="${course.id}" data-day-id="${dk}" data-kind="topics">
+                        <div class="sm:col-span-5">
+                          <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Topic Title *</label>
+                          <input type="text" name="title" required placeholder="e.g. Programming Fundamentals / Big-O Notation" class="pc-input w-full px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <div class="sm:col-span-5">
+                          <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Summary / Key Points (Optional)</label>
+                          <input type="text" name="detail" placeholder="Key concepts covered in this topic..." class="pc-input w-full px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <button type="submit" class="pc-btn-primary w-full py-1.5 text-xs font-bold">+ Add Topic</button>
+                        </div>
+                      </form>
+                    ` : ''}
+                  </div>
+                ` : learnSub === 'notes' ? `
+                  <div class="space-y-2">
+                    ${notesList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No notes uploaded for this day yet.</div>` : notesList.map((n, idx) => `
+                      <div class="pc-card p-3.5 flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                          <div class="text-xs sm:text-sm font-bold text-primary">${escapeHtml(n.title)}</div>
+                          ${n.detail ? `<div class="text-xs text-secondary mt-1 whitespace-pre-line">${escapeHtml(n.detail)}</div>` : ''}
+                          ${n.url ? `<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener" class="inline-block mt-1 text-xs font-bold text-accent hover:underline">Open Reference Link →</a>` : ''}
+                        </div>
+                        ${isAdminMode ? `<button type="button" data-lms-del-res-course="${course.id}" data-lms-del-res-day="${dk}" data-lms-del-res-kind="notes" data-lms-del-res-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline shrink-0">Delete</button>` : ''}
+                      </div>
+                    `).join('')}
+                    ${isAdminMode ? `
+                      <form class="lmsAddResourceForm pc-card p-3.5 space-y-2" data-course-id="${course.id}" data-day-id="${dk}" data-kind="notes">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input type="text" name="title" required placeholder="Note Title (e.g. Time Complexity Cheat Sheet)" class="pc-input px-2.5 py-1.5 text-xs" />
+                          <input type="url" name="url" placeholder="PDF / Slide / Doc Link (optional)" class="pc-input px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <textarea name="detail" rows="2" placeholder="Write class notes or formulas..." class="pc-input w-full px-2.5 py-1.5 text-xs"></textarea>
+                        <button type="submit" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">+ Add Note</button>
+                      </form>
+                    ` : ''}
+                  </div>
+                ` : `
+                  <div class="space-y-2">
+                    ${selfList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No self-learning resources added yet.</div>` : selfList.map((sl, idx) => `
+                      <div class="pc-card p-3.5 flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                          <div class="text-xs sm:text-sm font-bold text-primary">${escapeHtml(sl.title)}</div>
+                          ${sl.detail ? `<div class="text-xs text-secondary mt-0.5">${escapeHtml(sl.detail)}</div>` : ''}
+                          ${sl.url ? `<a href="${escapeHtml(sl.url)}" target="_blank" rel="noopener" class="inline-block mt-1 text-xs font-bold text-accent hover:underline">Open Resource →</a>` : ''}
+                        </div>
+                        ${isAdminMode ? `<button type="button" data-lms-del-res-course="${course.id}" data-lms-del-res-day="${dk}" data-lms-del-res-kind="self" data-lms-del-res-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline shrink-0">Delete</button>` : ''}
+                      </div>
+                    `).join('')}
+                    ${isAdminMode ? `
+                      <form class="lmsAddResourceForm pc-card p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end" data-course-id="${course.id}" data-day-id="${dk}" data-kind="self">
+                        <input type="text" name="title" required placeholder="Resource Title (e.g. MIT 6.006 Lecture 1)" class="pc-input sm:col-span-4 px-2.5 py-1.5 text-xs" />
+                        <input type="url" name="url" placeholder="Video / Article URL" class="pc-input sm:col-span-4 px-2.5 py-1.5 text-xs" />
+                        <input type="text" name="detail" placeholder="Short description" class="pc-input sm:col-span-2 px-2.5 py-1.5 text-xs" />
+                        <button type="submit" class="pc-btn-primary sm:col-span-2 py-1.5 text-xs font-bold">+ Add Item</button>
+                      </form>
+                    ` : ''}
+                  </div>
+                `}
+
+              ` : mainTab === 'assignments' ? `
+                <!-- Assignment Sub-tabs: Coding | MCQ | Practice | External -->
+                <div class="flex flex-wrap gap-2 p-1.5 pc-subtle" style="border-radius: var(--radius-sm);">
+                  <button type="button" data-lms-assign-sub="${dk}" data-sub-val="coding" class="px-3 py-1.5 text-xs font-bold rounded ${assignSub === 'coding' ? 'pc-btn-primary' : 'text-secondary'}">
+                    Coding Assignments (${codingList.length})
+                  </button>
+                  <button type="button" data-lms-assign-sub="${dk}" data-sub-val="mcq" class="px-3 py-1.5 text-xs font-bold rounded ${assignSub === 'mcq' ? 'pc-btn-primary' : 'text-secondary'}">
+                    MCQ Assignments (${mcqList.length})
+                  </button>
+                  <button type="button" data-lms-assign-sub="${dk}" data-sub-val="practice" class="px-3 py-1.5 text-xs font-bold rounded ${assignSub === 'practice' ? 'pc-btn-primary' : 'text-secondary'}">
+                    Practice Problems (${practiceList.length})
+                  </button>
+                  <button type="button" data-lms-assign-sub="${dk}" data-sub-val="external" class="px-3 py-1.5 text-xs font-bold rounded ${assignSub === 'external' ? 'pc-btn-primary' : 'text-secondary'}">
+                    External (${externalList.length})
+                  </button>
+                </div>
+
+                ${assignSub === 'coding' ? `
+                  <div class="space-y-4">
+                    ${codingList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No coding assignments added for this day yet.</div>` : codingList.map((ca, idx) => {
+                      const caId = ca.id || `ca_${idx+1}`;
+                      const draftKey = `${dk}__${caId}`;
+                      const codeVal = state.lmsCodingDrafts[draftKey] !== undefined ? state.lmsCodingDrafts[draftKey] : (ca.starter_code || 'def solve():\n    pass\n');
+                      const runRes = state.lmsCodingResults[draftKey] || null;
+                      return `
+                        <div class="pc-card p-4 space-y-3">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                              <span class="text-[10px] font-mono-ui uppercase px-2 py-0.5 bg-accent-soft text-accent font-bold" style="border-radius: var(--radius-pill);">Coding #${idx+1}</span>
+                              <span class="text-sm font-bold text-primary">${escapeHtml(ca.title || 'Coding Problem')}</span>
+                              <span class="text-[10px] font-mono-ui px-2 py-0.5 pc-subtle text-secondary">${escapeHtml(ca.difficulty || 'Medium')}</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                              <span class="text-[10px] font-mono-ui text-muted">Hidden Tests: ${ca.hidden_tests_count !== undefined ? ca.hidden_tests_count : (String(ca.hidden_tests || '').split(/\r?\n/).filter(l => l.trim()).length)}</span>
+                              ${isAdminMode ? `<button type="button" data-lms-del-assign-course="${course.id}" data-lms-del-assign-day="${dk}" data-lms-del-assign-kind="coding" data-lms-del-assign-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline">Delete</button>` : ''}
+                            </div>
+                          </div>
+                          ${ca.prompt ? `<div class="text-xs text-primary whitespace-pre-line p-3 pc-subtle">${escapeHtml(ca.prompt)}</div>` : ''}
+                          <div class="grid grid-cols-1 ${isAdminMode ? 'md:grid-cols-2' : ''} gap-3">
+                            <div>
+                              <div class="text-[10px] font-mono-ui uppercase text-emerald-500 font-bold mb-1">Public Test Cases (Visible to Students)</div>
+                              <pre class="p-2.5 pc-subtle text-[11px] font-mono-ui text-primary overflow-x-auto">${escapeHtml(ca.public_tests || '# No public test cases')}</pre>
+                            </div>
+                            ${isAdminMode ? `
+                              <div>
+                                <div class="text-[10px] font-mono-ui uppercase text-amber-500 font-bold mb-1">Hidden Test Cases (Faculty Only — Evaluated on Submit)</div>
+                                <pre class="p-2.5 pc-subtle text-[11px] font-mono-ui text-primary overflow-x-auto">${escapeHtml(ca.hidden_tests || '# No hidden test cases')}</pre>
+                              </div>
+                            ` : ''}
+                          </div>
+                          ${!isAdminMode ? `
+                            <div class="space-y-2 pt-1">
+                              <label class="block text-[10px] font-mono-ui uppercase text-muted font-bold">Your Python Solution</label>
+                              <textarea data-lms-code-editor="${draftKey}" rows="7" class="pc-input w-full p-3 text-xs font-mono-ui">${escapeHtml(codeVal)}</textarea>
+                              <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" data-lms-run-coding-day="${dk}" data-lms-run-coding-id="${escapeHtml(caId)}" data-lms-run-mode="public" class="pc-btn-secondary px-3.5 py-1.5 text-xs font-bold">▶ Run Public Tests</button>
+                                <button type="button" data-lms-run-coding-day="${dk}" data-lms-run-coding-id="${escapeHtml(caId)}" data-lms-run-mode="submit" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">✓ Submit (Public + Hidden)</button>
+                              </div>
+                              ${runRes ? `
+                                <div class="p-3 border text-xs font-mono-ui whitespace-pre-wrap ${runRes.passed ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-red-500/40 bg-red-500/10 text-danger'}" style="border-radius: var(--radius-sm);">
+                                  <div class="font-bold mb-1">${runRes.passed ? '✓ PASSED' : '✗ FAILED'} (${runRes.mode === 'submit' ? 'Public + Hidden Evaluation' : 'Public Tests Only'} · ${runRes.runtime_ms || 0}ms)</div>
+                                  <div>${escapeHtml(runRes.output || '')}</div>
+                                </div>
+                              ` : ''}
+                            </div>
+                          ` : ''}
+                        </div>
+                      `;
+                    }).join('')}
+
+                    ${isAdminMode ? `
+                      <form class="lmsAddCodingForm pc-card p-4 space-y-3 border-accent" data-course-id="${course.id}" data-day-id="${dk}">
+                        <div class="text-xs font-mono-ui uppercase text-accent font-bold">+ Add Coding Assignment (Question + Starter Code + Public &amp; Hidden Tests)</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <input type="text" name="title" required placeholder="Problem Title (e.g. Two Sum)" class="pc-input sm:col-span-2 px-2.5 py-1.5 text-xs" />
+                          <select name="difficulty" class="pc-input px-2.5 py-1.5 text-xs">
+                            <option value="Easy">Easy</option>
+                            <option value="Medium" selected>Medium</option>
+                            <option value="Hard">Hard</option>
+                          </select>
+                        </div>
+                        <textarea name="prompt" rows="2" required placeholder="Full Problem Statement, constraints, and sample input/output..." class="pc-input w-full px-2.5 py-1.5 text-xs"></textarea>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                          <div>
+                            <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Starter Code (Python)</label>
+                            <textarea name="starter_code" rows="4" required class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui">def solve(nums, target):
+    # Write your solution here
+    pass</textarea>
+                          </div>
+                          <div>
+                            <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Reference Solution (Faculty Only)</label>
+                            <textarea name="solution_code" rows="4" placeholder="def solve(nums, target): ..." class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui"></textarea>
+                          </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                          <div>
+                            <label class="block text-[10px] font-mono-ui uppercase text-emerald-500 font-bold mb-1">Public Test Cases (Python asserts — Visible)</label>
+                            <textarea name="public_tests" rows="3" required placeholder="assert solve([2, 7, 11, 15], 9) == [0, 1]&#10;print('Public tests passed!')" class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui"></textarea>
+                          </div>
+                          <div>
+                            <label class="block text-[10px] font-mono-ui uppercase text-amber-500 font-bold mb-1">Hidden Test Cases (Python asserts — Hidden from Students)</label>
+                            <textarea name="hidden_tests" rows="3" placeholder="assert solve([3, 2, 4], 6) == [1, 2]&#10;assert solve([3, 3], 6) == [0, 1]" class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui"></textarea>
+                          </div>
+                        </div>
+                        <button type="submit" class="pc-btn-primary px-4 py-2 text-xs font-bold">+ Save Coding Assignment</button>
+                      </form>
+                    ` : ''}
+                  </div>
+
+                ` : assignSub === 'mcq' ? `
+                  <div class="space-y-3">
+                    ${mcqList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No MCQ questions added for this day yet.</div>` : mcqList.map((m, idx) => {
+                      const qKey = `${dk}__${m.id || idx}`;
+                      const opts = Array.isArray(m.options) && m.options.length ? m.options : ['Option A', 'Option B', 'Option C', 'Option D'];
+                      const picked = state.lmsMcqPicks[qKey];
+                      const checked = Boolean(state.lmsMcqChecked[dk]);
+                      const correctIdx = Number(m.correct_option || 0);
+                      return `
+                        <div class="pc-card p-4 space-y-2.5">
+                          <div class="flex items-start justify-between gap-2">
+                            <div class="text-xs sm:text-sm font-bold text-primary">Q${idx+1}. ${escapeHtml(m.question || m.title || '')}</div>
+                            ${isAdminMode ? `<button type="button" data-lms-del-assign-course="${course.id}" data-lms-del-assign-day="${dk}" data-lms-del-assign-kind="mcq" data-lms-del-assign-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline shrink-0">Delete</button>` : ''}
+                          </div>
+                          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            ${opts.map((opt, oi) => {
+                              const letter = ['A', 'B', 'C', 'D'][oi] || String(oi+1);
+                              const isSelected = picked === oi;
+                              const isCorrect = oi === correctIdx;
+                              let cls = 'pc-subtle text-primary';
+                              if (isAdminMode && isCorrect) cls = 'bg-emerald-500/15 border border-emerald-500 text-emerald-500 font-bold';
+                              else if (!isAdminMode && checked) {
+                                if (isCorrect) cls = 'bg-emerald-500/15 border border-emerald-500 text-emerald-500 font-bold';
+                                else if (isSelected && !isCorrect) cls = 'bg-red-500/15 border border-red-500 text-danger font-bold';
+                              } else if (isSelected) {
+                                cls = 'bg-accent-soft border border-accent text-accent font-bold';
+                              }
+                              return `
+                                <button type="button" ${isAdminMode ? 'disabled' : `data-lms-mcq-pick="${qKey}" data-opt-idx="${oi}"`} class="text-left p-2.5 text-xs transition ${cls}" style="border-radius: var(--radius-sm);">
+                                  <span class="font-mono-ui font-bold mr-1.5">${letter}.</span> ${escapeHtml(opt)}
+                                </button>
+                              `;
+                            }).join('')}
+                          </div>
+                          ${(isAdminMode || checked) && m.explanation ? `<div class="text-[11px] text-secondary pt-1"><strong>Explanation:</strong> ${escapeHtml(m.explanation)}</div>` : ''}
+                        </div>
+                      `;
+                    }).join('')}
+
+                    ${!isAdminMode && mcqList.length > 0 ? (() => {
+                      const checked = Boolean(state.lmsMcqChecked[dk]);
+                      const score = mcqList.reduce((acc, m, idx) => acc + (state.lmsMcqPicks[`${dk}__${m.id || idx}`] === Number(m.correct_option || 0) ? 1 : 0), 0);
+                      return `
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          ${checked ? `<span class="text-xs font-mono-ui font-bold text-emerald-500">Quiz Score: ${score} / ${mcqList.length} Correct</span>` : `<span class="text-xs text-muted">Select your answers above and check your score.</span>`}
+                          <button type="button" data-lms-check-mcq-day="${dk}" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">${checked ? 'Re-Check Answers' : 'Submit MCQ Quiz'}</button>
+                        </div>
+                      `;
+                    })() : ''}
+
+                    ${isAdminMode ? `
+                      <form class="lmsAddMcqForm pc-card p-4 space-y-2.5 border-accent" data-course-id="${course.id}" data-day-id="${dk}">
+                        <div class="text-xs font-mono-ui uppercase text-accent font-bold">+ Add MCQ Question (Options A–D + Correct Answer)</div>
+                        <input type="text" name="question" required placeholder="Question statement (e.g. What is the worst-case time complexity of Binary Search?)" class="pc-input w-full px-2.5 py-1.5 text-xs" />
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input type="text" name="opt_0" required placeholder="Option A" class="pc-input px-2.5 py-1.5 text-xs" />
+                          <input type="text" name="opt_1" required placeholder="Option B" class="pc-input px-2.5 py-1.5 text-xs" />
+                          <input type="text" name="opt_2" required placeholder="Option C" class="pc-input px-2.5 py-1.5 text-xs" />
+                          <input type="text" name="opt_3" required placeholder="Option D" class="pc-input px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <select name="correct_option" class="pc-input px-2.5 py-1.5 text-xs">
+                            <option value="0">Correct Answer: Option A</option>
+                            <option value="1">Correct Answer: Option B</option>
+                            <option value="2">Correct Answer: Option C</option>
+                            <option value="3">Correct Answer: Option D</option>
+                          </select>
+                          <input type="text" name="explanation" placeholder="Brief explanation (optional)" class="pc-input sm:col-span-2 px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <button type="submit" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">+ Save MCQ Question</button>
+                      </form>
+                    ` : ''}
+                  </div>
+
+                ` : assignSub === 'practice' ? `
+                  <div class="space-y-3">
+                    ${practiceList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No practice problems added for this day yet.</div>` : practiceList.map((p, idx) => `
+                      <div class="pc-card p-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="text-[10px] font-mono-ui uppercase px-2 py-0.5 bg-accent-soft text-accent font-bold" style="border-radius: var(--radius-pill);">${escapeHtml(p.platform || 'leetcode')}</span>
+                          <a href="${escapeHtml(buildPracticeUrl(p.platform, p.slug, p.url))}" target="_blank" rel="noopener" class="text-xs sm:text-sm font-bold text-primary hover:text-accent underline truncate">${escapeHtml(p.title)}</a>
+                          <span class="text-[10px] font-mono-ui text-muted">${escapeHtml(p.slug || '')}</span>
+                          ${p.difficulty ? `<span class="text-[10px] font-mono-ui px-1.5 py-0.5 pc-subtle text-secondary">${escapeHtml(p.difficulty)}</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2">
+                          ${isAdminMode ? `
+                            <button type="button" data-lms-del-assign-course="${course.id}" data-lms-del-assign-day="${dk}" data-lms-del-assign-kind="practice" data-lms-del-assign-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline">Delete</button>
+                          ` : `
+                            <span class="text-[10px] font-mono-ui font-bold px-2 py-0.5 ${p.solved ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}" style="border-radius: var(--radius-pill);">${p.solved ? 'Solved ✓' : 'Pending'}</span>
+                            <button type="button" data-toggle-practice-plat="${escapeHtml(p.platform || 'leetcode')}" data-toggle-practice-key="${escapeHtml(p.slug || p.title)}" data-toggle-practice-next="${p.solved ? '0' : '1'}" class="pc-btn-secondary px-2.5 py-1 text-[10px] font-bold">
+                              ${p.solved ? 'Unmark' : 'Mark Solved'}
+                            </button>
+                          `}
+                        </div>
+                      </div>
+                    `).join('')}
+
+                    ${isAdminMode ? `
+                      <form class="lmsAddPracticeForm pc-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end border-accent" data-course-id="${course.id}" data-day-id="${dk}">
+                        <div class="sm:col-span-2">
+                          <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Platform</label>
+                          <select name="platform" class="pc-input w-full px-2 py-1.5 text-xs">
+                            <option value="leetcode">LeetCode</option>
+                            <option value="codeforces">Codeforces</option>
+                            <option value="codechef">CodeChef</option>
+                            <option value="gfg">GFG</option>
+                          </select>
+                        </div>
+                        <div class="sm:col-span-3">
+                          <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Problem Title *</label>
+                          <input type="text" name="title" required placeholder="e.g. Two Sum" class="pc-input w-full px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <div class="sm:col-span-3">
+                          <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Slug or Full URL *</label>
+                          <input type="text" name="slug_or_url" required placeholder="two-sum or https://..." class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui" />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Difficulty</label>
+                          <select name="difficulty" class="pc-input w-full px-2 py-1.5 text-xs">
+                            <option value="Easy">Easy</option>
+                            <option value="Medium" selected>Medium</option>
+                            <option value="Hard">Hard</option>
+                          </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                          <button type="submit" class="pc-btn-primary w-full py-1.5 text-xs font-bold">+ Add Problem</button>
+                        </div>
+                      </form>
+                    ` : ''}
+                  </div>
+
+                ` : `
+                  <div class="space-y-3">
+                    ${externalList.length === 0 ? `<div class="pc-card p-5 text-center text-xs text-muted">No external assignments added yet.</div>` : externalList.map((ex, idx) => `
+                      <div class="pc-card p-3.5 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                          <div class="text-xs sm:text-sm font-bold text-primary">${escapeHtml(ex.title)}</div>
+                          ${ex.notes ? `<div class="text-xs text-secondary mt-0.5">${escapeHtml(ex.notes)}</div>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          ${ex.url ? `<a href="${escapeHtml(ex.url)}" target="_blank" rel="noopener" class="pc-btn-secondary px-2.5 py-1 text-[11px] font-bold text-accent">Open Link →</a>` : ''}
+                          ${isAdminMode ? `<button type="button" data-lms-del-assign-course="${course.id}" data-lms-del-assign-day="${dk}" data-lms-del-assign-kind="external" data-lms-del-assign-idx="${idx}" class="text-[11px] text-danger font-bold hover:underline">Delete</button>` : ''}
+                        </div>
+                      </div>
+                    `).join('')}
+
+                    ${isAdminMode ? `
+                      <form class="lmsAddExternalForm pc-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end border-accent" data-course-id="${course.id}" data-day-id="${dk}">
+                        <input type="text" name="title" required placeholder="Assignment Title (e.g. GitHub Lab 1)" class="pc-input sm:col-span-4 px-2.5 py-1.5 text-xs" />
+                        <input type="url" name="url" placeholder="https://..." class="pc-input sm:col-span-4 px-2.5 py-1.5 text-xs" />
+                        <input type="text" name="notes" placeholder="Instructions (optional)" class="pc-input sm:col-span-2 px-2.5 py-1.5 text-xs" />
+                        <button type="submit" class="pc-btn-primary sm:col-span-2 py-1.5 text-xs font-bold">+ Add External</button>
+                      </form>
+                    ` : ''}
+                  </div>
+                `}
+
+              ` : `
+                <!-- Feedback Tab -->
+                <div class="space-y-3">
+                  ${!isAdminMode ? `
+                    <form id="dayFeedbackForm" data-day-id="${dk}" class="pc-card p-4 space-y-2.5">
+                      <div class="flex items-center justify-between">
+                        <div class="text-xs font-bold text-primary">Rate Day ${day.day_number}: ${escapeHtml(day.title)}</div>
+                        ${day.my_feedback ? `<span class="text-[11px] font-mono-ui text-emerald-500 font-bold">Submitted (${day.my_feedback.rating}★)</span>` : ''}
+                      </div>
+                      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                        <select name="rating" class="pc-input px-2.5 py-1.5 text-xs">
+                          ${[5,4,3,2,1].map(r => `<option value="${r}" ${day.my_feedback && day.my_feedback.rating === r ? 'selected' : ''}>${r} Stars (${'★'.repeat(r)})</option>`).join('')}
+                        </select>
+                        <input type="text" name="comment" value="${escapeHtml(day.my_feedback ? day.my_feedback.comment : '')}" placeholder="Share your feedback on topics, assignments, or pacing..." class="pc-input sm:col-span-2 px-3 py-1.5 text-xs" />
+                        <button type="submit" class="pc-btn-primary py-1.5 text-xs font-bold">Submit Feedback</button>
+                      </div>
+                    </form>
+                  ` : `
+                    <div class="pc-card p-4 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-primary">Student Feedback (${day.feedback_count || 0})</span>
+                        <span class="text-xs font-mono-ui text-amber-400 font-bold">Average: ${day.avg_rating || 0} ★</span>
+                      </div>
+                      ${(day.feedbacks || []).length === 0 ? `<p class="text-xs text-muted">No student feedback submitted for this day yet.</p>` : day.feedbacks.map(fb => `
+                        <div class="p-2.5 pc-subtle flex items-center justify-between gap-2 text-xs">
+                          <span><strong>@${escapeHtml(fb.username)}</strong>: ${escapeHtml(fb.comment || 'No comment')}</span>
+                          <span class="font-mono-ui text-amber-400 font-bold shrink-0">${'★'.repeat(fb.rating || 5)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  `}
+                </div>
+              `}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderModulesHierarchyHtml(course, isAdminMode) {
+      const modules = getCourseModulesNormalized(course);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const nextDayNum = (course.days || []).length + 1;
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="text-[11px] font-mono-ui text-muted">Enrolled Courses / <span class="text-accent font-bold">${escapeHtml(course.title)}</span></div>
+              <h2 class="font-display text-xl font-bold text-primary mt-0.5">${escapeHtml(course.title)} ${course.batch_code ? `<span class="text-xs font-mono-ui text-muted font-normal">(${escapeHtml(course.batch_code)})</span>` : ''}</h2>
+            </div>
+            ${isAdminMode ? `
+              <button type="button" id="toggleCreateModuleBtn" class="pc-btn-primary px-4 py-2 text-xs font-bold">+ Create Module</button>
+            ` : ''}
+          </div>
+
+          ${isAdminMode && state.lmsShowCreateModule ? `
+            <form id="createCourseModuleForm" data-course-id="${course.id}" class="pc-card p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end border-accent">
+              <div class="sm:col-span-6">
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Module Title *</label>
+                <input type="text" name="title" required placeholder="e.g. Data Structure & Algorithms [Beginner -> Advanced]" class="pc-input w-full px-3 py-1.5 text-xs" />
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Duration Label</label>
+                <input type="text" name="duration_label" value="30 Days" placeholder="e.g. 45 Days" class="pc-input w-full px-3 py-1.5 text-xs font-mono-ui" />
+              </div>
+              <div class="sm:col-span-3 flex gap-2">
+                <button type="submit" class="pc-btn-primary flex-1 py-1.5 text-xs font-bold">Save Module</button>
+                <button type="button" id="cancelCreateModuleBtn" class="pc-btn-secondary px-3 py-1.5 text-xs">Cancel</button>
+              </div>
+            </form>
+          ` : ''}
+
+          ${modules.length === 0 ? `
+            <div class="pc-card p-8 text-center space-y-2">
+              <p class="text-sm font-bold text-primary">No Modules Created Yet</p>
+              <p class="text-xs text-secondary">${isAdminMode ? 'Click "+ Create Module" above to create your first module (e.g., DSA Beginner -> Advanced), then add Chapters/Days inside it.' : 'Your faculty has not published modules for this course yet.'}</p>
+            </div>
+          ` : modules.map(mod => {
+            const mk = String(mod.id);
+            const modOpen = state.lmsExpandedModules[mk] !== undefined ? Boolean(state.lmsExpandedModules[mk]) : true;
+            const showAddChap = isAdminMode && String(state.lmsAddChapterModuleId) === mk;
+            return `
+              <div class="space-y-3">
+                <!-- Module Header Card -->
+                <div class="pc-card p-4 border-accent flex flex-wrap items-center justify-between gap-3 cursor-pointer" data-lms-toggle-module="${mk}">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                      <i data-lucide="layers" class="w-4 h-4"></i>
+                    </div>
+                    <div class="font-display font-bold text-base text-accent truncate">${escapeHtml(mod.title)}</div>
+                  </div>
+                  <div class="flex items-center gap-2.5">
+                    <span class="text-xs font-mono-ui px-3 py-1 pc-subtle text-secondary" style="border-radius: var(--radius-pill);">⏱ ${escapeHtml(mod.duration_label || `${mod.days.length} Days`)}</span>
+                    ${isAdminMode && !mod.isVirtual ? `<button type="button" data-delete-module="${mk}" class="pc-btn-secondary px-2.5 py-1 text-[11px] text-danger font-bold">Delete</button>` : ''}
+                    <span class="text-xs text-muted font-bold px-1">${modOpen ? '▲' : '▼'}</span>
+                  </div>
+                </div>
+
+                ${modOpen ? `
+                  <div class="pl-2 sm:pl-4 space-y-3">
+                    ${isAdminMode ? `
+                      <div class="flex justify-end">
+                        <button type="button" data-lms-open-add-chapter="${mk}" class="pc-btn-secondary border-accent text-accent px-3.5 py-1.5 text-xs font-bold">+ Add Chapter</button>
+                      </div>
+                    ` : ''}
+
+                    ${showAddChap ? `
+                      <form id="createCourseDayForm" data-course-id="${course.id}" data-module-id="${mod.isVirtual ? '' : mk}" class="pc-card p-4 space-y-3 border-accent">
+                        <div class="text-xs font-mono-ui uppercase text-accent font-bold">Add Chapter / Day to ${escapeHtml(mod.title)}</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                          <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Day #</label>
+                            <input type="number" name="day_number" min="1" value="${nextDayNum}" class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui" />
+                          </div>
+                          <div class="sm:col-span-5">
+                            <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Chapter Title *</label>
+                            <input type="text" name="title" required placeholder="e.g. Programming Fundamentals, Time & Space Complexity" class="pc-input w-full px-2.5 py-1.5 text-xs" />
+                          </div>
+                          <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Date</label>
+                            <input type="date" name="session_date" value="${todayIso}" class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui" />
+                          </div>
+                          <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Status</label>
+                            <select name="status" class="pc-input w-full px-2 py-1.5 text-xs">
+                              <option value="Scheduled">Scheduled</option>
+                              <option value="Completed">Completed</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="flex justify-end gap-2">
+                          <button type="button" id="cancelAddChapterBtn" class="pc-btn-secondary px-3 py-1.5 text-xs">Cancel</button>
+                          <button type="submit" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">+ Create Chapter</button>
+                        </div>
+                      </form>
+                    ` : ''}
+
+                    ${mod.days.length === 0 ? `
+                      <div class="pc-card p-5 text-center text-xs text-muted">No chapters added to this module yet.</div>
+                    ` : mod.days.map(d => renderChapterCardHtml(course, d, isAdminMode)).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderCollegeCoursesSection() {
+      const courses = state.collegeCourses || [];
+      const activeCourse = courses.find(c => String(c.id) === String(state.activeCourseId)) || courses[0] || null;
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-4 space-y-4">
+            <form id="createCollegeCourseForm" class="pc-card p-5 space-y-3">
+              <h2 class="font-display font-bold text-lg text-primary">Create College Course</h2>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Course Title *</label>
+                <input type="text" name="title" required placeholder="e.g. SECE 2024-28 Expert Training Batch - 7" class="pc-input w-full px-2.5 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Batch Code</label>
+                <input type="text" name="batch_code" placeholder="e.g. SECE-2024-28-B7" class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Description</label>
+                <textarea name="description" rows="2" placeholder="Course syllabus overview..." class="pc-input w-full px-2.5 py-1.5 text-xs"></textarea>
+              </div>
+              <button type="submit" class="pc-btn-primary w-full py-2 text-xs font-bold">+ Create Course</button>
+            </form>
+
+            <div class="pc-card p-4 space-y-2">
+              <div class="text-[10px] font-mono-ui uppercase text-muted font-bold">Courses (${courses.length})</div>
+              ${courses.length === 0 ? `<p class="text-xs text-muted py-4 text-center">No courses created yet.</p>` : courses.map(c => `
+                <div class="p-3 border flex items-center justify-between gap-2 cursor-pointer ${activeCourse && String(activeCourse.id) === String(c.id) ? 'border-accent bg-accent-soft' : ''}" style="border-radius: var(--radius-sm); border-color: ${activeCourse && String(activeCourse.id) === String(c.id) ? 'var(--accent)' : 'var(--border-color)'};" data-select-course="${c.id}">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-primary truncate">${escapeHtml(c.title)}</div>
+                    <div class="text-[10px] font-mono-ui text-muted">${escapeHtml(c.batch_code || 'Batch')} · ${(c.modules || []).length} Modules · ${(c.days || []).length} Chapters</div>
+                  </div>
+                  <button type="button" data-delete-course="${c.id}" class="text-[10px] font-bold text-danger px-2 py-1 hover:underline shrink-0">Delete</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="lg:col-span-8">
+            ${!activeCourse ? `
+              <div class="pc-card p-8 text-center text-xs text-secondary">Create or select a course on the left to manage Modules, Chapters/Days, Topics, Coding Assignments (with Public &amp; Hidden Test Cases), MCQs, and Practice Problems.</div>
+            ` : renderModulesHierarchyHtml(activeCourse, true)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCollegeAttendanceSection() {
+      const courses = state.collegeCourses || [];
+      const data = state.attendanceData || { kpis: { total_students: (state.collegeStudents || []).length, present_count: 0, absent_count: 0, attendance_rate: 0, sessions_covered: 0 }, sessions: [] };
+      const k = data.kpis || {};
+      const sessions = data.sessions || [];
+      const activeSess = sessions.find(s => String(s.id) === String(state.activeAttendanceSessionId)) || sessions[0] || null;
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      return `
+        <div class="space-y-5">
+          <!-- AlgoTutor-style Filter Bar -->
+          <div class="pc-card p-4 flex flex-wrap items-end gap-3">
+            <div class="flex-1 min-w-[180px]">
+              <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Course / Batch</label>
+              <select id="attFilterCourse" class="pc-input w-full px-2.5 py-1.5 text-xs">
+                <option value="">All Courses</option>
+                ${courses.map(c => `<option value="${c.id}" ${String(state.attendanceFilterCourseId) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.title)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">FROM</label>
+              <input type="date" id="attFilterFrom" value="${escapeHtml(state.attendanceFilterFrom || '')}" class="pc-input px-2.5 py-1.5 text-xs font-mono-ui" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">TO</label>
+              <input type="date" id="attFilterTo" value="${escapeHtml(state.attendanceFilterTo || '')}" class="pc-input px-2.5 py-1.5 text-xs font-mono-ui" />
+            </div>
+            <button type="button" id="attRefreshBtn" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">Refresh</button>
+          </div>
+
+          <!-- 5 AlgoTutor-Style KPI Summary Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div class="pc-card p-4">
+              <div class="text-[10px] font-mono-ui uppercase text-muted">Total Students</div>
+              <div class="font-display text-2xl font-bold text-primary mt-1">${k.total_students || 0}</div>
+              <div class="text-[11px] text-secondary">Enrolled in college</div>
+            </div>
+            <div class="pc-card p-4">
+              <div class="text-[10px] font-mono-ui uppercase text-muted">Present</div>
+              <div class="font-display text-2xl font-bold text-emerald-500 mt-1">${k.present_count || 0}</div>
+              <div class="text-[11px] text-secondary">Marked via code/manual</div>
+            </div>
+            <div class="pc-card p-4">
+              <div class="text-[10px] font-mono-ui uppercase text-muted">Absent</div>
+              <div class="font-display text-2xl font-bold text-danger mt-1">${k.absent_count || 0}</div>
+              <div class="text-[11px] text-secondary">Unmarked / absent</div>
+            </div>
+            <div class="pc-card p-4">
+              <div class="text-[10px] font-mono-ui uppercase text-muted">Attendance Rate</div>
+              <div class="font-display text-2xl font-bold text-accent mt-1">${k.attendance_rate || 0}%</div>
+              <div class="text-[11px] text-secondary">Filtered range average</div>
+            </div>
+            <div class="pc-card p-4">
+              <div class="text-[10px] font-mono-ui uppercase text-muted">Sessions Covered</div>
+              <div class="font-display text-2xl font-bold text-primary mt-1">${k.sessions_covered || 0}</div>
+              <div class="text-[11px] text-secondary">Active &amp; completed</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Generate Live Attendance Code -->
+            <form id="createAttendanceSessionForm" class="lg:col-span-4 pc-card p-5 space-y-3">
+              <h2 class="font-display font-bold text-lg text-primary">Generate Attendance Code</h2>
+              <p class="text-xs text-secondary">Creates a live check-in code (e.g. <code class="font-mono-ui text-accent">PC-7K4M2</code>). Students who submit this code while open are automatically marked <strong>Present</strong>.</p>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Course *</label>
+                <select name="course_id" required class="pc-input w-full px-2.5 py-1.5 text-xs">
+                  ${courses.length === 0 ? '<option value="">Create a course first</option>' : courses.map(c => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Session Title *</label>
+                <input type="text" name="title" required placeholder="e.g. Day 1 - Graph Traversals (BFS & DFS)" class="pc-input w-full px-2.5 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono-ui uppercase text-muted mb-1">Session Date</label>
+                <input type="date" name="session_date" value="${todayIso}" class="pc-input w-full px-2.5 py-1.5 text-xs font-mono-ui" />
+              </div>
+              <button type="submit" ${courses.length === 0 ? 'disabled' : ''} class="pc-btn-primary w-full py-2 text-xs font-bold">Generate Live Code →</button>
+            </form>
+
+            <!-- Recent Scheduled Sessions Grid -->
+            <div class="lg:col-span-8 space-y-4">
+              <div class="text-xs font-mono-ui uppercase text-muted font-bold">Recent Scheduled Sessions (${sessions.length})</div>
+              ${sessions.length === 0 ? `
+                <div class="pc-card p-8 text-center text-xs text-muted">No attendance sessions in this date range. Generate a live attendance code on the left to start taking attendance.</div>
+              ` : `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  ${sessions.map(s => `
+                    <div class="pc-card p-4 space-y-2.5 ${activeSess && String(activeSess.id) === String(s.id) ? 'border-accent' : ''}">
+                      <div class="flex items-start justify-between gap-2">
+                        <div>
+                          <div class="text-xs font-bold text-primary">${escapeHtml(s.title)}</div>
+                          <div class="text-[11px] font-mono-ui text-muted">${escapeHtml(s.course_title || '')} · ${escapeHtml(s.session_date || '')}</div>
+                        </div>
+                        <span class="text-[10px] font-mono-ui px-2 py-0.5 font-bold shrink-0 ${s.is_open ? 'bg-emerald-500/15 text-emerald-500' : 'bg-zinc-500/15 text-muted'}" style="border-radius: var(--radius-pill);">
+                          ${s.is_open ? 'OPEN' : 'CLOSED'}
+                        </span>
+                      </div>
+                      <div class="flex items-center justify-between p-2.5 pc-subtle">
+                        <div>
+                          <div class="text-[9px] font-mono-ui uppercase text-muted">Attendance Code</div>
+                          <div class="font-mono-ui text-lg font-bold tracking-widest text-accent">${escapeHtml(s.code)}</div>
+                        </div>
+                        <div class="flex gap-1.5">
+                          <button type="button" data-toggle-att-session="${s.id}" data-next-open="${s.is_open ? '0' : '1'}" class="pc-btn-secondary px-2.5 py-1 text-[11px] font-bold">
+                            ${s.is_open ? 'Close Code' : 'Reopen'}
+                          </button>
+                          <button type="button" data-inspect-att-session="${s.id}" class="pc-btn-primary px-2.5 py-1 text-[11px] font-bold">Roster</button>
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-mono-ui"><strong class="text-emerald-500">${s.present_count} Present</strong> · <span class="text-danger">${s.absent_count} Absent</span></span>
+                        ${s.unmarked_flag ? `<span class="text-[10px] font-bold px-2 py-0.5 bg-amber-500/15 text-amber-500" style="border-radius: var(--radius-pill);">Unmarked Attendance</span>` : ''}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+
+              ${activeSess ? `
+                <div class="pc-card p-5 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div class="text-[10px] font-mono-ui uppercase text-accent font-bold">Session Roster · Code: ${escapeHtml(activeSess.code)}</div>
+                      <h3 class="font-display font-bold text-base text-primary">${escapeHtml(activeSess.title)} (${escapeHtml(activeSess.session_date || '')})</h3>
+                    </div>
+                    <div class="text-xs font-mono-ui text-secondary">${activeSess.present_count} / ${(activeSess.roster || []).length} Present</div>
+                  </div>
+                  ${(activeSess.roster || []).length === 0 ? `<p class="text-xs text-muted">No students enrolled in this college yet.</p>` : `
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-xs text-left">
+                        <thead>
+                          <tr class="border-b text-[10px] font-mono-ui uppercase text-muted" style="border-color: var(--border-color);">
+                            <th class="py-2 pr-3">Student</th>
+                            <th class="py-2 pr-3">Roll No</th>
+                            <th class="py-2 pr-3">Status</th>
+                            <th class="py-2 pr-3">Method</th>
+                            <th class="py-2 text-right">Override</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${activeSess.roster.map(r => `
+                            <tr class="border-b" style="border-color: var(--border-color);">
+                              <td class="py-2 pr-3 font-bold text-primary">@${escapeHtml(r.username)} <span class="text-muted font-normal">(${escapeHtml(r.email)})</span></td>
+                              <td class="py-2 pr-3 font-mono-ui text-muted">${escapeHtml(r.roll_no || '—')}</td>
+                              <td class="py-2 pr-3">
+                                <span class="px-2 py-0.5 text-[10px] font-mono-ui uppercase font-bold ${r.status === 'present' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-red-500/15 text-danger'}" style="border-radius: var(--radius-pill);">${escapeHtml(r.status)}</span>
+                              </td>
+                              <td class="py-2 pr-3 font-mono-ui text-muted">${escapeHtml(r.marked_via || '—')}</td>
+                              <td class="py-2 text-right">
+                                <button type="button" data-manual-att-session="${activeSess.id}" data-manual-att-user="${r.user_id}" data-manual-att-status="${r.status === 'present' ? 'absent' : 'present'}" class="pc-btn-secondary px-2 py-1 text-[10px] font-bold">
+                                  Mark ${r.status === 'present' ? 'Absent' : 'Present'}
+                                </button>
+                              </td>
+                            </tr>
+                          `).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  `}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCoursesView() {
+      if (!state.authUser) {
+        return `
+          <div class="max-w-lg mx-auto py-12 pc-card p-8 text-center space-y-4">
+            <h1 class="font-display text-2xl font-bold text-primary">Sign In for Enrolled Courses &amp; Attendance</h1>
+            <p class="text-xs text-secondary">Log in with your student account to access your college's Modules, Chapters, Coding Assignments, MCQs, Practice Problems, and live Attendance Check-In.</p>
+            <button type="button" data-open-auth="student_login" class="pc-btn-primary px-5 py-2 text-xs font-bold">Student Login →</button>
+          </div>
+        `;
+      }
+      const courses = state.collegeCourses || [];
+      const activeCourse = courses.find(c => String(c.id) === String(state.activeCourseId)) || courses[0] || null;
+      const att = state.studentAttendanceHistory || { records: [], present_count: 0, total_sessions: 0, attendance_rate: 0 };
+      const ext = getCurrentExtData();
+      const linkedCount = ['leetcode', 'codechef', 'codeforces', 'gfg'].filter(p => (ext.profiles || {})[p]).length;
+
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div class="text-xs font-mono-ui uppercase tracking-wider text-accent font-bold">Enrolled Courses · LMS Portal</div>
+              <h1 class="font-display text-3xl font-bold text-primary">Courses, Assignments &amp; Attendance</h1>
+              <p class="text-xs text-secondary mt-1">Follow your Module &amp; Day-by-Day curriculum, run &amp; submit Coding Assignments, solve MCQs, track Practice Problems, and check in with live attendance codes.</p>
+            </div>
+            <button type="button" data-nav="profile" class="pc-btn-secondary px-3.5 py-2 text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="link" class="w-3.5 h-3.5 text-accent"></i> Linked Profiles (${linkedCount}/4)
+            </button>
+          </div>
+
+          <!-- Quick Attendance Code Check-In Banner -->
+          <div class="pc-card p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+            <div class="lg:col-span-5">
+              <div class="text-[10px] font-mono-ui uppercase text-accent font-bold">Live Attendance Check-In</div>
+              <h2 class="font-display font-bold text-lg text-primary">Mark Your Attendance with Code</h2>
+              <p class="text-xs text-secondary mt-0.5">Attendance Rate: <strong class="text-accent">${att.attendance_rate || 0}%</strong> (${att.present_count || 0} / ${att.total_sessions || 0} sessions)</p>
+            </div>
+            <form id="studentAttendanceCheckinForm" class="lg:col-span-7 flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+              <input type="text" name="code" required placeholder="Enter code from faculty (e.g. PC-7K4M2)" class="pc-input flex-1 px-3 py-2 text-sm font-mono-ui uppercase tracking-wider" />
+              <button type="submit" class="pc-btn-primary px-5 py-2 text-xs font-bold shrink-0">Mark Present ✓</button>
+            </form>
+            ${state.studentCheckinMsg ? `<div class="lg:col-span-12 text-xs font-medium text-accent bg-accent-soft px-3 py-2" style="border-radius: var(--radius-sm);">${escapeHtml(state.studentCheckinMsg)}</div>` : ''}
+          </div>
+
+          ${courses.length === 0 ? `
+            <div class="pc-card p-10 text-center space-y-2">
+              <h2 class="font-display text-xl font-bold text-primary">No Courses Published Yet</h2>
+              <p class="text-xs text-secondary">Your College Admin has not created a course for your batch yet.</p>
+            </div>
+          ` : `
+            ${courses.length > 1 ? `
+              <div class="flex flex-wrap gap-2">
+                ${courses.map(c => `
+                  <button type="button" data-select-course="${c.id}" class="pc-pill px-4 py-2 text-xs font-bold ${activeCourse && String(activeCourse.id) === String(c.id) ? 'pc-pill-active' : 'text-secondary'}">
+                    ${escapeHtml(c.title)}
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+            ${activeCourse ? renderModulesHierarchyHtml(activeCourse, false) : ''}
+          `}
+
+          <!-- Student Attendance History -->
+          <div class="pc-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display font-bold text-base text-primary">My Attendance History</h3>
+              <span class="text-xs font-mono-ui text-accent font-bold">${att.present_count || 0} / ${att.total_sessions || 0} Present (${att.attendance_rate || 0}%)</span>
+            </div>
+            ${(att.records || []).length === 0 ? `<p class="text-xs text-muted">No attendance sessions recorded yet.</p>` : `
+              <div class="space-y-1.5">
+                ${att.records.slice(0, 12).map(r => `
+                  <div class="p-2.5 pc-subtle flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span class="font-bold text-primary">${escapeHtml(r.title)}</span>
+                      <span class="text-[11px] font-mono-ui text-muted ml-2">${escapeHtml(r.course_title || '')} · ${escapeHtml(r.session_date || '')}</span>
+                    </div>
+                    <span class="text-[10px] font-mono-ui uppercase px-2 py-0.5 font-bold ${r.status === 'present' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-red-500/15 text-danger'}" style="border-radius: var(--radius-pill);">${escapeHtml(r.status)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
         </div>
       `;
     }
@@ -9818,6 +11107,7 @@ Return ONLY valid JSON with this exact schema:
       else if (state.view === 'profile') root.innerHTML = renderProfileView();
       else if (state.view === 'college') root.innerHTML = renderCollegeView();
       else if (state.view === 'qbank') root.innerHTML = renderQuestionBankView();
+      else if (state.view === 'courses') root.innerHTML = renderCoursesView();
 
       updateNavChrome();
       bindDynamicEvents();
@@ -10875,6 +12165,8 @@ Return ONLY valid JSON with this exact schema:
       document.querySelectorAll('[data-college-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.collegeTab = btn.getAttribute('data-college-tab');
+          if (state.collegeTab === 'courses') refreshCollegeCourses();
+          if (state.collegeTab === 'attendance') { refreshCollegeCourses(); refreshCollegeAttendance(); }
           render();
           if (state.collegeTab === 'global') refreshGlobalQuestionBank();
         });
@@ -11312,6 +12604,729 @@ Return ONLY valid JSON with this exact schema:
         }
         showToast(`Saved approvals: ${payload.approved_papers.length} papers & ${payload.approved_roadmaps.length} tracks!`, 'success');
         refreshCollegeApprovals();
+      });
+
+      // === EXTERNAL CODING PROFILES (MY PROFILE) ===
+      const extForm = document.getElementById('externalProfilesForm');
+      if (extForm) extForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(extForm);
+        const payload = {
+          leetcode: String(fd.get('leetcode') || '').trim(),
+          codechef: String(fd.get('codechef') || '').trim(),
+          codeforces: String(fd.get('codeforces') || '').trim(),
+          gfg: String(fd.get('gfg') || '').trim()
+        };
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch('/api/profile/external-links', {
+            method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(data.detail || 'Could not save profiles', 'error'); return; }
+          if (data.user) { state.authUser = data.user; saveAuthSession(state.authToken, state.authUser); }
+        } else if (state.authUser) {
+          const mp = loadLocalExtMap();
+          const key = String(state.authUser.email || state.authUser.username || 'guest').toLowerCase();
+          const cur = mp[key] || { profiles: {}, solved: [] };
+          cur.profiles = payload;
+          mp[key] = cur;
+          saveLocalExtMap(mp);
+          state.authUser.external_profiles = payload;
+          state.authUser.external_solved = cur.solved || [];
+          saveAuthSession(state.authToken, state.authUser);
+        }
+        state.externalSyncMsg = 'Saved external coding profiles!';
+        showToast('External coding profiles saved!', 'success');
+        render();
+      });
+
+      const syncExtBtn = document.getElementById('syncExternalProfilesBtn');
+      if (syncExtBtn) syncExtBtn.addEventListener('click', async () => {
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          syncExtBtn.disabled = true;
+          const res = await fetch('/api/profile/external-links/sync', { method: 'POST', headers: authHeaders() });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.user) {
+            state.authUser = data.user;
+            saveAuthSession(state.authToken, state.authUser);
+            const s = data.synced || {};
+            state.externalSyncMsg = `Synced! New solved: LeetCode (+${s.leetcode || 0}), Codeforces (+${s.codeforces || 0}). ${(data.notes || []).join(' ')}`;
+            showToast('Synced external coding profiles!', 'success');
+          } else {
+            showToast(data.detail || 'Sync failed', 'error');
+          }
+          render();
+        } else {
+          state.externalSyncMsg = 'Standalone preview mode: handles saved locally. Use "Mark Solved" on Practice Assignments or deploy FastAPI for live Codeforces/LeetCode API sync.';
+          showToast('Standalone mode: handles ready for Practice Assignments', 'info');
+          render();
+        }
+      });
+
+      // === COLLEGE COURSES & DAYS ===
+      const createCourseForm = document.getElementById('createCollegeCourseForm');
+      if (createCourseForm) createCourseForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(createCourseForm);
+        const cid = getActiveCollegeContextId();
+        const payload = {
+          college_id: cid,
+          title: String(fd.get('title') || '').trim(),
+          batch_code: String(fd.get('batch_code') || '').trim(),
+          description: String(fd.get('description') || '').trim()
+        };
+        if (!payload.title) return;
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch('/api/college/courses', {
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(data.detail || 'Failed to create course', 'error'); return; }
+          if (data.course) state.activeCourseId = data.course.id;
+        } else {
+          const all = loadLocalCourses();
+          const newCourse = { id: 'crs_' + Date.now(), college_id: cid, title: payload.title, batch_code: payload.batch_code, description: payload.description, days: [] };
+          all.unshift(newCourse);
+          saveLocalCourses(all);
+          state.activeCourseId = newCourse.id;
+        }
+        showToast(`Created course "${payload.title}"`, 'success');
+        refreshCollegeCourses();
+      });
+
+      document.querySelectorAll('[data-select-course]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-delete-course]')) return;
+          state.activeCourseId = el.getAttribute('data-select-course');
+          state.activeDayId = null;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-select-day]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.activeDayId = el.getAttribute('data-select-day');
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-delete-course]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-delete-course');
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            await fetch(`/api/college/courses/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() });
+          } else {
+            saveLocalCourses(loadLocalCourses().filter(c => String(c.id) !== String(id)));
+          }
+          if (String(state.activeCourseId) === String(id)) state.activeCourseId = null;
+          showToast('Course deleted', 'info');
+          refreshCollegeCourses();
+        });
+      });
+
+      // === LMS PRO: MODULES, CHAPTER ACCORDIONS, MULTI-TOPICS, CODING RUNNER, MCQS ===
+      const togModBtn = document.getElementById('toggleCreateModuleBtn');
+      if (togModBtn) togModBtn.addEventListener('click', () => { state.lmsShowCreateModule = !state.lmsShowCreateModule; render(); });
+      const cancelModBtn = document.getElementById('cancelCreateModuleBtn');
+      if (cancelModBtn) cancelModBtn.addEventListener('click', () => { state.lmsShowCreateModule = false; render(); });
+
+      const createModForm = document.getElementById('createCourseModuleForm');
+      if (createModForm) createModForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cid = createModForm.getAttribute('data-course-id');
+        const fd = new FormData(createModForm);
+        const payload = { title: String(fd.get('title') || '').trim(), duration_label: String(fd.get('duration_label') || '30 Days').trim(), order_index: 1 };
+        if (!payload.title) return;
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch(`/api/college/courses/${encodeURIComponent(cid)}/modules`, {
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(data.detail || 'Could not create module', 'error'); return; }
+          if (data.module_id) state.lmsExpandedModules[String(data.module_id)] = true;
+        } else {
+          const all = loadLocalCourses();
+          const c = all.find(x => String(x.id) === String(cid));
+          if (c) {
+            c.modules = c.modules || [];
+            const nm = { id: 'mod_' + Date.now(), course_id: cid, title: payload.title, duration_label: payload.duration_label, order_index: c.modules.length + 1, days: [] };
+            c.modules.push(nm);
+            saveLocalCourses(all);
+            state.lmsExpandedModules[String(nm.id)] = true;
+          }
+        }
+        state.lmsShowCreateModule = false;
+        showToast(`Created module "${payload.title}"`, 'success');
+        refreshCollegeCourses();
+      });
+
+      document.querySelectorAll('[data-delete-module]').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const mid = btn.getAttribute('data-delete-module');
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            await fetch(`/api/college/modules/${encodeURIComponent(mid)}`, { method: 'DELETE', headers: authHeaders() });
+          } else {
+            const all = loadLocalCourses();
+            all.forEach(c => {
+              c.modules = (c.modules || []).filter(m => String(m.id) !== String(mid));
+              (c.days || []).forEach(d => { if (String(d.module_id) === String(mid)) d.module_id = null; });
+            });
+            saveLocalCourses(all);
+          }
+          showToast('Module deleted', 'info');
+          refreshCollegeCourses();
+        });
+      });
+
+      document.querySelectorAll('[data-lms-toggle-module]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          const mk = el.getAttribute('data-lms-toggle-module');
+          const cur = state.lmsExpandedModules[mk] !== undefined ? Boolean(state.lmsExpandedModules[mk]) : true;
+          state.lmsExpandedModules[mk] = !cur;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-lms-open-add-chapter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mk = btn.getAttribute('data-lms-open-add-chapter');
+          state.lmsAddChapterModuleId = String(state.lmsAddChapterModuleId) === mk ? null : mk;
+          render();
+        });
+      });
+      const cancelChapBtn = document.getElementById('cancelAddChapterBtn');
+      if (cancelChapBtn) cancelChapBtn.addEventListener('click', () => { state.lmsAddChapterModuleId = null; render(); });
+
+      document.querySelectorAll('[data-lms-toggle-day]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          const dk = el.getAttribute('data-lms-toggle-day');
+          state.lmsExpandedDays[dk] = !Boolean(state.lmsExpandedDays[dk]);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-lms-toggle-status-day]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const cid = btn.getAttribute('data-lms-toggle-status-course');
+          const did = btn.getAttribute('data-lms-toggle-status-day');
+          const nextSt = btn.getAttribute('data-lms-next-status');
+          persistDayMutation(cid, did, d => { d.status = nextSt; }, `Chapter marked ${nextSt}`);
+        });
+      });
+
+      document.querySelectorAll('[data-lms-day-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lmsDayMainTab[btn.getAttribute('data-lms-day-tab')] = btn.getAttribute('data-tab-val');
+          render();
+        });
+      });
+      document.querySelectorAll('[data-lms-learn-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lmsDayLearnSubTab[btn.getAttribute('data-lms-learn-sub')] = btn.getAttribute('data-sub-val');
+          render();
+        });
+      });
+      document.querySelectorAll('[data-lms-assign-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lmsDayAssignSubTab[btn.getAttribute('data-lms-assign-sub')] = btn.getAttribute('data-sub-val');
+          render();
+        });
+      });
+
+      // Add Topic / Note / Self Learning item
+      document.querySelectorAll('.lmsAddResourceForm').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const cid = form.getAttribute('data-course-id');
+          const did = form.getAttribute('data-day-id');
+          const kind = form.getAttribute('data-kind');
+          const fd = new FormData(form);
+          const item = {
+            id: 'res_' + Date.now(),
+            title: String(fd.get('title') || '').trim(),
+            detail: String(fd.get('detail') || '').trim(),
+            url: String(fd.get('url') || '').trim()
+          };
+          if (!item.title) return;
+          persistDayMutation(cid, did, d => {
+            if (kind === 'topics') d.class_topics_list.push(item);
+            else if (kind === 'notes') d.notes_list.push(item);
+            else d.self_learning_list.push(item);
+          }, `Added "${item.title}"`);
+        });
+      });
+
+      document.querySelectorAll('[data-lms-del-res-day]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-lms-del-res-course');
+          const did = btn.getAttribute('data-lms-del-res-day');
+          const kind = btn.getAttribute('data-lms-del-res-kind');
+          const idx = Number(btn.getAttribute('data-lms-del-res-idx'));
+          persistDayMutation(cid, did, d => {
+            if (kind === 'topics') d.class_topics_list.splice(idx, 1);
+            else if (kind === 'notes') d.notes_list.splice(idx, 1);
+            else d.self_learning_list.splice(idx, 1);
+          }, 'Removed item');
+        });
+      });
+
+      // Add Coding Assignment (Question + Starter + Solution + Public & Hidden Tests)
+      document.querySelectorAll('.lmsAddCodingForm').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const cid = form.getAttribute('data-course-id');
+          const did = form.getAttribute('data-day-id');
+          const fd = new FormData(form);
+          const item = {
+            id: 'ca_' + Date.now(),
+            title: String(fd.get('title') || '').trim(),
+            difficulty: String(fd.get('difficulty') || 'Medium'),
+            prompt: String(fd.get('prompt') || '').trim(),
+            starter_code: String(fd.get('starter_code') || '').trim(),
+            solution_code: String(fd.get('solution_code') || '').trim(),
+            public_tests: String(fd.get('public_tests') || '').trim(),
+            hidden_tests: String(fd.get('hidden_tests') || '').trim()
+          };
+          if (!item.title) return;
+          persistDayMutation(cid, did, d => { d.coding_assignments.push(item); }, `Added coding assignment "${item.title}"`);
+        });
+      });
+
+      // Add MCQ Question
+      document.querySelectorAll('.lmsAddMcqForm').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const cid = form.getAttribute('data-course-id');
+          const did = form.getAttribute('data-day-id');
+          const fd = new FormData(form);
+          const item = {
+            id: 'mcq_' + Date.now(),
+            question: String(fd.get('question') || '').trim(),
+            options: [
+              String(fd.get('opt_0') || '').trim(),
+              String(fd.get('opt_1') || '').trim(),
+              String(fd.get('opt_2') || '').trim(),
+              String(fd.get('opt_3') || '').trim()
+            ],
+            correct_option: Number(fd.get('correct_option') || 0),
+            explanation: String(fd.get('explanation') || '').trim()
+          };
+          if (!item.question) return;
+          persistDayMutation(cid, did, d => { d.mcq_assignments.push(item); }, 'Added MCQ question');
+        });
+      });
+
+      // Add Practice Problem
+      document.querySelectorAll('.lmsAddPracticeForm').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const cid = form.getAttribute('data-course-id');
+          const did = form.getAttribute('data-day-id');
+          const fd = new FormData(form);
+          const plat = String(fd.get('platform') || 'leetcode').toLowerCase();
+          const title = String(fd.get('title') || '').trim();
+          const rawSlug = String(fd.get('slug_or_url') || '').trim();
+          const item = {
+            id: 'pr_' + Date.now(),
+            platform: plat,
+            title,
+            slug: normalizeExtProblemKey(plat, rawSlug),
+            url: /^https?:\/\//i.test(rawSlug) ? rawSlug : '',
+            difficulty: String(fd.get('difficulty') || 'Medium')
+          };
+          if (!item.title) return;
+          persistDayMutation(cid, did, d => { d.practice_assignments.push(item); }, `Added practice problem "${item.title}"`);
+        });
+      });
+
+      // Add External Assignment
+      document.querySelectorAll('.lmsAddExternalForm').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const cid = form.getAttribute('data-course-id');
+          const did = form.getAttribute('data-day-id');
+          const fd = new FormData(form);
+          const item = {
+            id: 'ext_' + Date.now(),
+            title: String(fd.get('title') || '').trim(),
+            url: String(fd.get('url') || '').trim(),
+            notes: String(fd.get('notes') || '').trim()
+          };
+          if (!item.title) return;
+          persistDayMutation(cid, did, d => { d.external_assignments.push(item); }, `Added external assignment "${item.title}"`);
+        });
+      });
+
+      // Delete any assignment item
+      document.querySelectorAll('[data-lms-del-assign-day]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-lms-del-assign-course');
+          const did = btn.getAttribute('data-lms-del-assign-day');
+          const kind = btn.getAttribute('data-lms-del-assign-kind');
+          const idx = Number(btn.getAttribute('data-lms-del-assign-idx'));
+          persistDayMutation(cid, did, d => {
+            if (kind === 'coding') d.coding_assignments.splice(idx, 1);
+            else if (kind === 'mcq') d.mcq_assignments.splice(idx, 1);
+            else if (kind === 'practice') d.practice_assignments.splice(idx, 1);
+            else if (kind === 'external') d.external_assignments.splice(idx, 1);
+          }, 'Removed assignment');
+        });
+      });
+
+      // Student Coding Editor draft + Run Public / Submit Public+Hidden
+      document.querySelectorAll('[data-lms-code-editor]').forEach(ta => {
+        ta.addEventListener('input', () => {
+          state.lmsCodingDrafts[ta.getAttribute('data-lms-code-editor')] = ta.value;
+        });
+      });
+
+      document.querySelectorAll('[data-lms-run-coding-day]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const did = btn.getAttribute('data-lms-run-coding-day');
+          const caId = btn.getAttribute('data-lms-run-coding-id');
+          const mode = btn.getAttribute('data-lms-run-mode') || 'public';
+          const draftKey = `${did}__${caId}`;
+          const ta = document.querySelector(`[data-lms-code-editor="${draftKey}"]`);
+          const code = ta ? ta.value : (state.lmsCodingDrafts[draftKey] || '');
+          state.lmsCodingDrafts[draftKey] = code;
+
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            btn.disabled = true;
+            const res = await fetch(`/api/college/days/${encodeURIComponent(did)}/coding/${encodeURIComponent(caId)}/run`, {
+              method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ code, mode })
+            });
+            const data = await res.json().catch(() => ({}));
+            state.lmsCodingResults[draftKey] = {
+              mode,
+              passed: Boolean(data.passed),
+              runtime_ms: data.runtime_ms || 0,
+              output: data.output || data.detail || 'Execution finished'
+            };
+            render();
+          } else {
+            // Standalone Canvas preview: run via Pyodide if available
+            const course = (state.collegeCourses || []).find(c => (c.days || []).some(d => String(d.id) === String(did)));
+            const day = course ? (course.days || []).find(d => String(d.id) === String(did)) : null;
+            const ca = day ? (day.coding_assignments || []).find((x, i) => String(x.id || `ca_${i+1}`) === String(caId)) : null;
+            const pubTests = ca ? String(ca.public_tests || 'assert True') : 'assert True';
+            const hidTests = ca ? String(ca.hidden_tests || '') : '';
+            const t0 = performance.now();
+            try {
+              if (typeof ensurePyodide === 'function') {
+                const py = await ensurePyodide();
+                await py.runPythonAsync(code + '\n' + pubTests);
+                let out = 'Public Test Cases: PASSED';
+                let allOk = true;
+                if (mode === 'submit' && hidTests.trim()) {
+                  try {
+                    await py.runPythonAsync(code + '\n' + hidTests);
+                    out += '\nHidden Test Cases: ALL PASSED';
+                  } catch (he) {
+                    allOk = false;
+                    out += '\nHidden Test Cases: FAILED (one or more hidden edge cases did not pass)';
+                  }
+                }
+                state.lmsCodingResults[draftKey] = { mode, passed: allOk, runtime_ms: Math.round(performance.now() - t0), output: out };
+              } else {
+                state.lmsCodingResults[draftKey] = { mode, passed: true, runtime_ms: 5, output: 'Standalone mode: code syntax captured. Deploy FastAPI for server-side grading.' };
+              }
+            } catch (err) {
+              state.lmsCodingResults[draftKey] = { mode, passed: false, runtime_ms: Math.round(performance.now() - t0), output: String(err && err.message ? err.message : err) };
+            }
+            render();
+          }
+        });
+      });
+
+      // Student MCQ picks & Quiz check
+      document.querySelectorAll('[data-lms-mcq-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lmsMcqPicks[btn.getAttribute('data-lms-mcq-pick')] = Number(btn.getAttribute('data-opt-idx'));
+          render();
+        });
+      });
+      document.querySelectorAll('[data-lms-check-mcq-day]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lmsMcqChecked[btn.getAttribute('data-lms-check-mcq-day')] = true;
+          render();
+        });
+      });
+
+      const createDayForm = document.getElementById('createCourseDayForm');
+      if (createDayForm) createDayForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const courseId = createDayForm.getAttribute('data-course-id');
+        const fd = new FormData(createDayForm);
+        const parseLines = (txt) => String(txt || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        const practiceLines = parseLines(fd.get('practice_assignments')).map(line => {
+          const parts = line.split('|').map(s => s.trim());
+          const plat = (parts[0] || 'leetcode').toLowerCase();
+          const title = parts[1] || parts[0] || 'Practice Problem';
+          const slugOrUrl = parts[2] || title.toLowerCase().replace(/\s+/g, '-');
+          return { platform: plat, title, slug: normalizeExtProblemKey(plat, slugOrUrl), url: /^https?:\/\//i.test(slugOrUrl) ? slugOrUrl : '' };
+        });
+        const extLines = parseLines(fd.get('external_assignments')).map(line => {
+          const parts = line.split('|').map(s => s.trim());
+          return { title: parts[0] || 'External Assignment', url: parts[1] || '' };
+        });
+        const modIdRaw = createDayForm.getAttribute('data-module-id') || '';
+        const payload = {
+          module_id: modIdRaw && !modIdRaw.startsWith('mod_') ? Number(modIdRaw) : (modIdRaw || null),
+          day_number: Number(fd.get('day_number') || 1),
+          title: String(fd.get('title') || '').trim(),
+          session_date: String(fd.get('session_date') || '').trim(),
+          status: String(fd.get('status') || 'Scheduled'),
+          class_topics: String(fd.get('class_topics') || '').trim(),
+          self_learning: String(fd.get('self_learning') || '').trim(),
+          notes: String(fd.get('notes') || '').trim(),
+          coding_assignments: parseLines(fd.get('coding_assignments')).map(t => ({ title: t })),
+          mcq_assignments: parseLines(fd.get('mcq_assignments')).map(t => ({ title: t })),
+          practice_assignments: practiceLines,
+          external_assignments: extLines
+        };
+        if (!payload.title) return;
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch(`/api/college/courses/${encodeURIComponent(courseId)}/days`, {
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(data.detail || 'Failed to add day', 'error'); return; }
+        } else {
+          const all = loadLocalCourses();
+          const c = all.find(x => String(x.id) === String(courseId));
+          if (c) {
+            c.days = c.days || [];
+            const newDayId = 'day_' + Date.now();
+            c.days.push({ id: newDayId, course_id: courseId, ...payload, feedbacks: [] });
+            state.lmsExpandedDays[newDayId] = true;
+            state.lmsAddChapterModuleId = null;
+            c.days.sort((a, b) => Number(a.day_number) - Number(b.day_number));
+            saveLocalCourses(all);
+          }
+        }
+        showToast(`Added Day ${payload.day_number}: ${payload.title}`, 'success');
+        refreshCollegeCourses();
+      });
+
+      document.querySelectorAll('[data-delete-day]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const did = btn.getAttribute('data-delete-day');
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            await fetch(`/api/college/days/${encodeURIComponent(did)}`, { method: 'DELETE', headers: authHeaders() });
+          } else {
+            const all = loadLocalCourses();
+            all.forEach(c => { c.days = (c.days || []).filter(d => String(d.id) !== String(did)); });
+            saveLocalCourses(all);
+          }
+          showToast('Day removed', 'info');
+          refreshCollegeCourses();
+        });
+      });
+
+      const fbForm = document.getElementById('dayFeedbackForm');
+      if (fbForm) fbForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const did = fbForm.getAttribute('data-day-id');
+        const fd = new FormData(fbForm);
+        const payload = { rating: Number(fd.get('rating') || 5), comment: String(fd.get('comment') || '').trim() };
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch(`/api/college/days/${encodeURIComponent(did)}/feedback`, {
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+          });
+          if (!res.ok) { showToast('Failed to submit feedback', 'error'); return; }
+        } else {
+          const all = loadLocalCourses();
+          all.forEach(c => (c.days || []).forEach(d => {
+            if (String(d.id) === String(did)) {
+              d.feedbacks = (d.feedbacks || []).filter(f => f.username !== state.authUser.username);
+              d.feedbacks.unshift({ id: 'fb_' + Date.now(), username: state.authUser.username, rating: payload.rating, comment: payload.comment, created_at: new Date().toISOString() });
+            }
+          }));
+          saveLocalCourses(all);
+        }
+        showToast('Feedback submitted! Thank you.', 'success');
+        refreshCollegeCourses();
+      });
+
+      document.querySelectorAll('[data-toggle-practice-plat]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const platform = btn.getAttribute('data-toggle-practice-plat');
+          const problem_key = btn.getAttribute('data-toggle-practice-key');
+          const solved = btn.getAttribute('data-toggle-practice-next') === '1';
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            const res = await fetch('/api/profile/external-solved/toggle', {
+              method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ platform, problem_key, solved })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.user) { state.authUser = data.user; saveAuthSession(state.authToken, state.authUser); }
+          } else if (state.authUser) {
+            const mp = loadLocalExtMap();
+            const key = String(state.authUser.email || state.authUser.username || 'guest').toLowerCase();
+            const cur = mp[key] || { profiles: { leetcode: '', codechef: '', codeforces: '', gfg: '' }, solved: [] };
+            const normKey = normalizeExtProblemKey(platform, problem_key);
+            cur.solved = (cur.solved || []).filter(x => !(String(x.platform).toLowerCase() === platform.toLowerCase() && String(x.problem_key).toLowerCase() === normKey));
+            if (solved) cur.solved.push({ platform: platform.toLowerCase(), problem_key: normKey, verified_via: 'manual' });
+            mp[key] = cur;
+            saveLocalExtMap(mp);
+            state.authUser.external_solved = cur.solved;
+            saveAuthSession(state.authToken, state.authUser);
+          }
+          showToast(solved ? 'Marked practice problem as Solved!' : 'Marked as Pending', 'success');
+          refreshCollegeCourses();
+        });
+      });
+
+      // === CODE-BASED ATTENDANCE (COLLEGE ADMIN + STUDENT CHECK-IN) ===
+      const attRefreshBtn = document.getElementById('attRefreshBtn');
+      if (attRefreshBtn) attRefreshBtn.addEventListener('click', () => {
+        const cEl = document.getElementById('attFilterCourse');
+        const fEl = document.getElementById('attFilterFrom');
+        const tEl = document.getElementById('attFilterTo');
+        state.attendanceFilterCourseId = cEl ? cEl.value : '';
+        state.attendanceFilterFrom = fEl ? fEl.value : '';
+        state.attendanceFilterTo = tEl ? tEl.value : '';
+        refreshCollegeAttendance();
+      });
+
+      const createAttForm = document.getElementById('createAttendanceSessionForm');
+      if (createAttForm) createAttForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(createAttForm);
+        const cid = getActiveCollegeContextId();
+        const payload = {
+          college_id: cid,
+          course_id: fd.get('course_id'),
+          title: String(fd.get('title') || '').trim(),
+          session_date: String(fd.get('session_date') || '').trim()
+        };
+        if (!payload.course_id || !payload.title) return;
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch('/api/college/attendance/sessions', {
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ ...payload, course_id: Number(payload.course_id) })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(data.detail || 'Could not create session', 'error'); return; }
+          if (data.session) {
+            state.activeAttendanceSessionId = data.session.id;
+            showToast(`Live Code Generated: ${data.session.code}`, 'success');
+          }
+        } else {
+          const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+          let code = 'PC-';
+          for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+          const all = loadLocalAttendance();
+          const sess = { id: 'att_' + Date.now(), college_id: cid, course_id: payload.course_id, title: payload.title, session_date: payload.session_date, code, is_open: true, records: {} };
+          all.unshift(sess);
+          saveLocalAttendance(all);
+          state.activeAttendanceSessionId = sess.id;
+          showToast(`Live Code Generated: ${code}`, 'success');
+        }
+        refreshCollegeAttendance();
+      });
+
+      document.querySelectorAll('[data-toggle-att-session]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const sid = btn.getAttribute('data-toggle-att-session');
+          const nextOpen = btn.getAttribute('data-next-open') === '1';
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            await fetch(`/api/college/attendance/sessions/${encodeURIComponent(sid)}`, {
+              method: 'PATCH', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ is_open: nextOpen })
+            });
+          } else {
+            const all = loadLocalAttendance();
+            const f = all.find(x => String(x.id) === String(sid));
+            if (f) f.is_open = nextOpen;
+            saveLocalAttendance(all);
+          }
+          showToast(nextOpen ? 'Attendance code reopened' : 'Attendance code closed', 'info');
+          refreshCollegeAttendance();
+        });
+      });
+
+      document.querySelectorAll('[data-inspect-att-session]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeAttendanceSessionId = btn.getAttribute('data-inspect-att-session');
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-manual-att-session]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const sid = btn.getAttribute('data-manual-att-session');
+          const uid = btn.getAttribute('data-manual-att-user');
+          const st = btn.getAttribute('data-manual-att-status');
+          if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+            await fetch(`/api/college/attendance/sessions/${encodeURIComponent(sid)}/manual`, {
+              method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ user_id: Number(uid), status: st })
+            });
+          } else {
+            const all = loadLocalAttendance();
+            const f = all.find(x => String(x.id) === String(sid));
+            if (f) {
+              f.records = f.records || {};
+              f.records[String(uid)] = { status: st, marked_via: 'manual', marked_at: new Date().toISOString() };
+              saveLocalAttendance(all);
+            }
+          }
+          showToast(`Marked student ${st}`, 'success');
+          refreshCollegeAttendance();
+        });
+      });
+
+      const checkinForm = document.getElementById('studentAttendanceCheckinForm');
+      if (checkinForm) checkinForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(checkinForm);
+        const code = String(fd.get('code') || '').trim().toUpperCase();
+        if (!code) return;
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch('/api/student/attendance/checkin', {
+            method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ code })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            state.studentCheckinMsg = data.detail || 'Invalid or closed attendance code';
+            showToast(state.studentCheckinMsg, 'error');
+            render();
+            return;
+          }
+          state.studentCheckinMsg = data.message || `Marked Present for ${data.title}!`;
+          showToast(state.studentCheckinMsg, 'success');
+          refreshStudentAttendance();
+        } else {
+          const all = loadLocalAttendance();
+          const sess = all.find(s => String(s.code || '').toUpperCase() === code);
+          if (!sess) {
+            state.studentCheckinMsg = 'Invalid attendance code. Please check with your faculty.';
+            showToast(state.studentCheckinMsg, 'error');
+            render();
+            return;
+          }
+          if (!sess.is_open) {
+            state.studentCheckinMsg = 'This attendance code is closed. Contact your faculty.';
+            showToast(state.studentCheckinMsg, 'error');
+            render();
+            return;
+          }
+          if (state.authUser.college_id && String(sess.college_id) !== String(state.authUser.college_id)) {
+            state.studentCheckinMsg = 'This attendance code belongs to a different college.';
+            showToast(state.studentCheckinMsg, 'error');
+            render();
+            return;
+          }
+          sess.records = sess.records || {};
+          sess.records[String(state.authUser.id)] = { status: 'present', marked_via: 'code', marked_at: new Date().toISOString() };
+          sess.records[String(state.authUser.email)] = { status: 'present', marked_via: 'code', marked_at: new Date().toISOString() };
+          saveLocalAttendance(all);
+          state.studentCheckinMsg = `Marked Present for ${sess.title} (${sess.session_date})!`;
+          showToast(state.studentCheckinMsg, 'success');
+          refreshStudentAttendance();
+        }
       });
 
       document.querySelectorAll('[data-mcq-pick]').forEach(btn => {

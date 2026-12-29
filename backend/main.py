@@ -1,4 +1,5 @@
-import csv, io, json, os
+import csv, io, json, os, re, secrets, urllib.request, urllib.error
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import (
     College, User, Paper, Problem, Submission, TrackActivity, SavedJob, ColdMail,
-    QuestionBankItem, CollegeQuestionBank, CollegeQuestionBankEntry
+    QuestionBankItem, CollegeQuestionBank, CollegeQuestionBankEntry,
+    CollegeCourse, CourseModule, CourseDay, DayFeedback, AttendanceSession, AttendanceRecord, ExternalSolvedProblem
 )
 from .auth import (
     hash_password, verify_password, create_access_token,
@@ -258,6 +260,16 @@ def _serialize_user(db: Session, user: User) -> dict:
         "created_at": user.created_at.isoformat() if user.created_at else "",
         "solved_tasks": solved_ids,
         "track_history": track_history,
+        "external_profiles": {
+            "leetcode": user.leetcode_handle or "",
+            "codechef": user.codechef_handle or "",
+            "codeforces": user.codeforces_handle or "",
+            "gfg": user.gfg_handle or "",
+        },
+        "external_solved": [
+            {"platform": r.platform, "problem_key": r.problem_key, "verified_via": r.verified_via}
+            for r in db.query(ExternalSolvedProblem).filter(ExternalSolvedProblem.user_id == user.id).all()
+        ],
         "activity_log": activity_log,
     }
 
@@ -1453,3 +1465,800 @@ def admin_delete_paper(slug: str, admin: User = Depends(require_admin), db: Sess
     if os.path.exists(json_fp):
         os.remove(json_fp)
     return {"status": "deleted", "slug": slug}
+
+
+# =========================================================================
+# EXTERNAL CODING PROFILES (LEETCODE, CODECHEF, CODEFORCES, GFG) & SYNC
+# =========================================================================
+class ExternalProfilesReq(BaseModel):
+    leetcode: str = ""
+    codechef: str = ""
+    codeforces: str = ""
+    gfg: str = ""
+
+
+class ExternalSolvedToggleReq(BaseModel):
+    platform: str
+    problem_key: str
+    solved: bool = True
+
+
+def _normalize_problem_key(platform: str, raw: str) -> str:
+    s = (raw or "").strip().lower()
+    if not s:
+        return ""
+    if "leetcode.com/problems/" in s:
+        part = s.split("leetcode.com/problems/", 1)[1].split("/")[0].split("?")[0]
+        return part.strip()
+    if "codeforces.com/" in s:
+        m = re.search(r"(?:contest|problemset/problem)/(\d+)/(?:problem/)?([a-z0-9]+)", s)
+        if m:
+            return f"{m.group(1)}{m.group(2)}"
+    if "codechef.com/problems/" in s:
+        return s.split("codechef.com/problems/", 1)[1].split("/")[0].split("?")[0].strip()
+    if "geeksforgeeks.org/problems/" in s:
+        return s.split("geeksforgeeks.org/problems/", 1)[1].split("/")[0].split("?")[0].strip()
+    return s.strip("/")
+
+
+@app.put("/api/profile/external-links")
+def update_external_links(req: ExternalProfilesReq, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    user.leetcode_handle = req.leetcode.strip().lstrip("@")
+    user.codechef_handle = req.codechef.strip().lstrip("@")
+    user.codeforces_handle = req.codeforces.strip().lstrip("@")
+    user.gfg_handle = req.gfg.strip().lstrip("@")
+    db.commit()
+    db.refresh(user)
+    return {"status": "updated", "user": _serialize_user(db, user)}
+
+
+@app.post("/api/profile/external-links/sync")
+def sync_external_profiles(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    synced = {"leetcode": 0, "codeforces": 0, "codechef": 0, "gfg": 0}
+    notes: list[str] = []
+
+    def _upsert(platform: str, key: str):
+        k = _normalize_problem_key(platform, key)
+        if not k:
+            return False
+        exists = db.query(ExternalSolvedProblem).filter(
+            ExternalSolvedProblem.user_id == user.id,
+            ExternalSolvedProblem.platform == platform,
+            ExternalSolvedProblem.problem_key == k,
+        ).first()
+        if not exists:
+            db.add(ExternalSolvedProblem(user_id=user.id, platform=platform, problem_key=k, verified_via="sync"))
+            return True
+        return False
+
+    # 1. Codeforces Official Public API
+    if user.codeforces_handle:
+        try:
+            url = f"https://codeforces.com/api/user.status?handle={urllib.request.quote(user.codeforces_handle)}&from=1&count=300"
+            req_cf = urllib.request.Request(url, headers={"User-Agent": "PaperCode-LMS/1.0"})
+            with urllib.request.urlopen(req_cf, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if data.get("status") == "OK":
+                    for sub in data.get("result", []):
+                        if sub.get("verdict") == "OK":
+                            prob = sub.get("problem") or {}
+                            cid = prob.get("contestId")
+                            idx = prob.get("index")
+                            if cid and idx:
+                                if _upsert("codeforces", f"{cid}{idx}"):
+                                    synced["codeforces"] += 1
+                else:
+                    notes.append("Codeforces API returned non-OK status")
+        except Exception as exc:
+            notes.append(f"Codeforces sync skipped: {type(exc).__name__}")
+
+    # 2. LeetCode Public GraphQL recentAcSubmissionList
+    if user.leetcode_handle:
+        try:
+            gql_payload = json.dumps({
+                "query": "query recentAcSubmissions($username: String!, $limit: Int!) { recentAcSubmissionList(username: $username, limit: $limit) { titleSlug } }",
+                "variables": {"username": user.leetcode_handle, "limit": 100},
+            }).encode("utf-8")
+            req_lc = urllib.request.Request(
+                "https://leetcode.com/graphql",
+                data=gql_payload,
+                headers={"Content-Type": "application/json", "User-Agent": "PaperCode-LMS/1.0"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_lc, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                items = (data.get("data") or {}).get("recentAcSubmissionList") or []
+                for it in items:
+                    slug = it.get("titleSlug") or ""
+                    if slug and _upsert("leetcode", slug):
+                        synced["leetcode"] += 1
+        except Exception as exc:
+            notes.append(f"LeetCode sync skipped: {type(exc).__name__}")
+
+    if user.codechef_handle:
+        notes.append("CodeChef handle linked (use Verify/Mark Solved on practice items if public feed is restricted)")
+    if user.gfg_handle:
+        notes.append("GFG handle linked (use Verify/Mark Solved on practice items if public feed is restricted)")
+
+    db.commit()
+    db.refresh(user)
+    return {"status": "synced", "synced": synced, "notes": notes, "user": _serialize_user(db, user)}
+
+
+@app.post("/api/profile/external-solved/toggle")
+def toggle_external_solved(req: ExternalSolvedToggleReq, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    platform = (req.platform or "").strip().lower()
+    if platform not in ("leetcode", "codechef", "codeforces", "gfg"):
+        raise HTTPException(status_code=400, detail="Platform must be leetcode, codechef, codeforces, or gfg")
+    key = _normalize_problem_key(platform, req.problem_key)
+    if not key:
+        raise HTTPException(status_code=400, detail="Valid problem key/slug is required")
+    existing = db.query(ExternalSolvedProblem).filter(
+        ExternalSolvedProblem.user_id == user.id,
+        ExternalSolvedProblem.platform == platform,
+        ExternalSolvedProblem.problem_key == key,
+    ).first()
+    if req.solved:
+        if not existing:
+            db.add(ExternalSolvedProblem(user_id=user.id, platform=platform, problem_key=key, verified_via="manual"))
+    else:
+        if existing:
+            db.delete(existing)
+    db.commit()
+    db.refresh(user)
+    return {"status": "updated", "user": _serialize_user(db, user)}
+
+
+# =========================================================================
+# COLLEGE LMS: COURSES, DAYS, LEARNING RESOURCES, ASSIGNMENTS & FEEDBACK
+# =========================================================================
+class CourseCreateReq(BaseModel):
+    title: str
+    batch_code: str = ""
+    description: str = ""
+    college_id: int | None = None
+
+
+class CourseModuleReq(BaseModel):
+    title: str
+    duration_label: str = ""
+    order_index: int = 1
+
+
+class CourseDayUpsertReq(BaseModel):
+    module_id: int | None = None
+    day_number: int = 1
+    title: str
+    session_date: str = ""
+    status: str = "Scheduled"
+    class_topics: str | list = ""
+    self_learning: str | list = ""
+    notes: str | list = ""
+    coding_assignments: list[dict] = []
+    mcq_assignments: list[dict] = []
+    practice_assignments: list[dict] = []
+    external_assignments: list[dict] = []
+
+
+class CodingAssignmentRunReq(BaseModel):
+    code: str
+    mode: str = "public"  # public | submit
+
+
+class DayFeedbackReq(BaseModel):
+    rating: int = 5
+    comment: str = ""
+
+
+def _safe_json_list(raw: str) -> list:
+    try:
+        v = json.loads(raw or "[]")
+        return v if isinstance(v, list) else []
+    except Exception:
+        return []
+
+
+def _parse_resource_items(raw: str) -> list[dict]:
+    s = (raw or "").strip()
+    if not s:
+        return []
+    try:
+        v = json.loads(s)
+        if isinstance(v, list):
+            out = []
+            for idx, it in enumerate(v):
+                if isinstance(it, dict):
+                    out.append({"id": it.get("id") or f"item_{idx+1}", "title": str(it.get("title") or "").strip(), "detail": str(it.get("detail") or "").strip(), "url": str(it.get("url") or "").strip()})
+                elif str(it).strip():
+                    out.append({"id": f"item_{idx+1}", "title": str(it).strip(), "detail": "", "url": ""})
+            return [x for x in out if x["title"] or x["detail"] or x["url"]]
+    except Exception:
+        pass
+    return [{"id": f"item_{i+1}", "title": line.strip(), "detail": "", "url": ""} for i, line in enumerate(s.splitlines()) if line.strip()]
+
+
+def _encode_resource_field(val) -> str:
+    if isinstance(val, list):
+        return json.dumps(val)
+    return str(val or "").strip()
+
+
+def _serialize_course(db: Session, course: CollegeCourse, viewer: User) -> dict:
+    user_ext = set()
+    if viewer:
+        for r in db.query(ExternalSolvedProblem).filter(ExternalSolvedProblem.user_id == viewer.id).all():
+            user_ext.add((r.platform.lower(), r.problem_key.lower()))
+    user_map = {u.id: u.username for u in db.query(User.id, User.username).filter(User.college_id == course.college_id).all()}
+
+    days_out = []
+    for d in course.days:
+        fbs = db.query(DayFeedback).filter(DayFeedback.day_id == d.id).order_by(DayFeedback.created_at.desc()).all()
+        avg_rating = round(sum(f.rating for f in fbs) / len(fbs), 1) if fbs else 0.0
+        my_fb = next((f for f in fbs if viewer and f.user_id == viewer.id), None)
+        practice_list = _safe_json_list(d.practice_assignments_json)
+        enriched_practice = []
+        for p in practice_list:
+            plat = str(p.get("platform") or "leetcode").lower()
+            pkey = _normalize_problem_key(plat, str(p.get("slug") or p.get("url") or p.get("title") or ""))
+            enriched_practice.append({
+                "title": p.get("title") or pkey,
+                "platform": plat,
+                "slug": pkey,
+                "url": p.get("url") or "",
+                "solved": (plat, pkey) in user_ext,
+            })
+
+        is_staff = bool(viewer and viewer.role in ("admin", "college_admin"))
+        raw_coding = _safe_json_list(d.coding_assignments_json)
+        safe_coding = []
+        for idx, ca in enumerate(raw_coding):
+            if not isinstance(ca, dict):
+                ca = {"title": str(ca)}
+            pub_t = str(ca.get("public_tests") or "")
+            hid_t = str(ca.get("hidden_tests") or "")
+            entry = {
+                "id": str(ca.get("id") or f"ca_{idx+1}"),
+                "title": str(ca.get("title") or f"Coding Problem {idx+1}"),
+                "difficulty": str(ca.get("difficulty") or "Medium"),
+                "prompt": str(ca.get("prompt") or ""),
+                "starter_code": str(ca.get("starter_code") or "def solve():\n    pass\n"),
+                "public_tests": pub_t,
+                "hidden_tests_count": len([ln for ln in hid_t.splitlines() if ln.strip() and not ln.strip().startswith("#")]),
+            }
+            if is_staff:
+                entry["hidden_tests"] = hid_t
+                entry["solution_code"] = str(ca.get("solution_code") or "")
+            safe_coding.append(entry)
+
+        days_out.append({
+            "id": d.id,
+            "course_id": d.course_id,
+            "module_id": d.module_id,
+            "day_number": d.day_number,
+            "title": d.title,
+            "session_date": d.session_date,
+            "status": d.status,
+            "class_topics": d.class_topics,
+            "self_learning": d.self_learning,
+            "notes": d.notes,
+            "class_topics_list": _parse_resource_items(d.class_topics),
+            "self_learning_list": _parse_resource_items(d.self_learning),
+            "notes_list": _parse_resource_items(d.notes),
+            "coding_assignments": safe_coding,
+            "mcq_assignments": _safe_json_list(d.mcq_assignments_json),
+            "practice_assignments": enriched_practice,
+            "external_assignments": _safe_json_list(d.external_assignments_json),
+            "feedback_count": len(fbs),
+            "avg_rating": avg_rating,
+            "my_feedback": {"rating": my_fb.rating, "comment": my_fb.comment} if my_fb else None,
+            "feedbacks": [
+                {
+                    "id": f.id,
+                    "username": user_map.get(f.user_id, f"User #{f.user_id}"),
+                    "rating": f.rating,
+                    "comment": f.comment,
+                    "created_at": f.created_at.isoformat() if f.created_at else "",
+                }
+                for f in fbs[:30]
+            ] if viewer and viewer.role in ("admin", "college_admin") else [],
+        })
+
+    return {
+        "id": course.id,
+        "college_id": course.college_id,
+        "title": course.title,
+        "batch_code": course.batch_code,
+        "description": course.description,
+        "is_active": bool(course.is_active),
+        "created_at": course.created_at.isoformat() if course.created_at else "",
+        "modules": [
+            {
+                "id": mod.id,
+                "course_id": mod.course_id,
+                "title": mod.title,
+                "duration_label": mod.duration_label,
+                "order_index": mod.order_index,
+                "days": [d for d in days_out if d.get("module_id") == mod.id],
+            }
+            for mod in course.modules
+        ],
+        "days": days_out,
+    }
+
+
+@app.get("/api/college/courses")
+def list_college_courses(college_id: int | None = Query(default=None), user: User = Depends(require_user), db: Session = Depends(get_db)):
+    if user.role == "student":
+        if not user.college_id:
+            return {"courses": []}
+        target_cid = user.college_id
+    else:
+        target_cid = _resolve_target_college_id(user, college_id)
+    courses = db.query(CollegeCourse).filter(CollegeCourse.college_id == target_cid).order_by(CollegeCourse.created_at.desc()).all()
+    return {"courses": [_serialize_course(db, c, user) for c in courses], "college_id": target_cid}
+
+
+@app.post("/api/college/courses")
+def create_college_course(req: CourseCreateReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    target_cid = _resolve_target_college_id(user, req.college_id)
+    if not req.title.strip():
+        raise HTTPException(status_code=400, detail="Course title is required")
+    course = CollegeCourse(
+        college_id=target_cid,
+        title=req.title.strip(),
+        batch_code=req.batch_code.strip(),
+        description=req.description.strip(),
+        is_active=True,
+        created_by_id=user.id,
+    )
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+    return {"status": "created", "course": _serialize_course(db, course, user)}
+
+
+@app.delete("/api/college/courses/{course_id}")
+def delete_college_course(course_id: int, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    if user.role == "college_admin" and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot delete another college's course")
+    db.delete(course)
+    db.commit()
+    return {"status": "deleted", "id": course_id}
+
+
+@app.post("/api/college/courses/{course_id}/days")
+def create_course_day(course_id: int, req: CourseDayUpsertReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    if user.role == "college_admin" and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot modify another college's course")
+    if not req.title.strip():
+        raise HTTPException(status_code=400, detail="Day title is required")
+    day = CourseDay(
+        course_id=course.id,
+        module_id=req.module_id,
+        day_number=max(1, int(req.day_number or (len(course.days) + 1))),
+        title=req.title.strip(),
+        session_date=req.session_date.strip(),
+        status=req.status if req.status in ("Scheduled", "Completed") else "Scheduled",
+        class_topics=_encode_resource_field(req.class_topics),
+        self_learning=_encode_resource_field(req.self_learning),
+        notes=_encode_resource_field(req.notes),
+        coding_assignments_json=json.dumps(req.coding_assignments or []),
+        mcq_assignments_json=json.dumps(req.mcq_assignments or []),
+        practice_assignments_json=json.dumps(req.practice_assignments or []),
+        external_assignments_json=json.dumps(req.external_assignments or []),
+    )
+    db.add(day)
+    db.commit()
+    db.refresh(course)
+    return {"status": "created", "course": _serialize_course(db, course, user)}
+
+
+@app.put("/api/college/days/{day_id}")
+def update_course_day(day_id: int, req: CourseDayUpsertReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    day = db.query(CourseDay).filter(CourseDay.id == day_id).first()
+    if not day:
+        raise HTTPException(status_code=404, detail="Course day not found")
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == day.course_id).first()
+    if user.role == "college_admin" and course and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot modify another college's day")
+    day.day_number = max(1, int(req.day_number or day.day_number))
+    day.title = req.title.strip() or day.title
+    day.session_date = req.session_date.strip()
+    day.status = req.status if req.status in ("Scheduled", "Completed") else day.status
+    day.module_id = req.module_id if req.module_id is not None else day.module_id
+    day.class_topics = _encode_resource_field(req.class_topics)
+    day.self_learning = _encode_resource_field(req.self_learning)
+    day.notes = _encode_resource_field(req.notes)
+    day.coding_assignments_json = json.dumps(req.coding_assignments or [])
+    day.mcq_assignments_json = json.dumps(req.mcq_assignments or [])
+    day.practice_assignments_json = json.dumps(req.practice_assignments or [])
+    day.external_assignments_json = json.dumps(req.external_assignments or [])
+    db.commit()
+    db.refresh(course)
+    return {"status": "updated", "course": _serialize_course(db, course, user)}
+
+
+@app.delete("/api/college/days/{day_id}")
+def delete_course_day(day_id: int, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    day = db.query(CourseDay).filter(CourseDay.id == day_id).first()
+    if not day:
+        raise HTTPException(status_code=404, detail="Course day not found")
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == day.course_id).first()
+    if user.role == "college_admin" and course and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot delete another college's day")
+    db.delete(day)
+    db.commit()
+    return {"status": "deleted", "id": day_id}
+
+
+@app.post("/api/college/days/{day_id}/feedback")
+def submit_day_feedback(day_id: int, req: DayFeedbackReq, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    day = db.query(CourseDay).filter(CourseDay.id == day_id).first()
+    if not day:
+        raise HTTPException(status_code=404, detail="Course day not found")
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == day.course_id).first()
+    if user.role == "student" and course and user.college_id != course.college_id:
+        raise HTTPException(status_code=403, detail="You are not enrolled in this college's course")
+    rating = min(5, max(1, int(req.rating or 5)))
+    existing = db.query(DayFeedback).filter(DayFeedback.day_id == day_id, DayFeedback.user_id == user.id).first()
+    if existing:
+        existing.rating = rating
+        existing.comment = req.comment.strip()
+    else:
+        db.add(DayFeedback(day_id=day_id, user_id=user.id, rating=rating, comment=req.comment.strip()))
+    db.commit()
+    return {"status": "saved", "rating": rating, "comment": req.comment.strip()}
+
+
+# =========================================================================
+# CODE-BASED STUDENT ATTENDANCE (ALGOTUTOR-STYLE KPIs + LIVE CHECK-IN)
+# =========================================================================
+class AttendanceSessionCreateReq(BaseModel):
+    course_id: int
+    day_id: int | None = None
+    title: str
+    session_date: str = ""
+    college_id: int | None = None
+
+
+class AttendanceSessionPatchReq(BaseModel):
+    is_open: bool | None = None
+    regenerate_code: bool = False
+
+
+class ManualAttendanceReq(BaseModel):
+    user_id: int
+    status: str = "present"  # present | absent
+
+
+class AttendanceCheckInReq(BaseModel):
+    code: str
+
+
+def _generate_attendance_code(db: Session) -> str:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    for _ in range(20):
+        code = "PC-" + "".join(secrets.choice(alphabet) for _ in range(5))
+        if not db.query(AttendanceSession).filter(AttendanceSession.code == code).first():
+            return code
+    return "PC-" + secrets.token_hex(3).upper()
+
+
+@app.get("/api/college/attendance")
+def get_college_attendance(
+    college_id: int | None = Query(default=None),
+    course_id: int | None = Query(default=None),
+    date_from: str = Query(default=""),
+    date_to: str = Query(default=""),
+    user: User = Depends(require_college_admin),
+    db: Session = Depends(get_db),
+):
+    target_cid = _resolve_target_college_id(user, college_id)
+    students = db.query(User).filter(User.role == "student", User.college_id == target_cid).order_by(User.username.asc()).all()
+    total_students = len(students)
+
+    q = db.query(AttendanceSession).filter(AttendanceSession.college_id == target_cid)
+    if course_id:
+        q = q.filter(AttendanceSession.course_id == course_id)
+    all_sessions = q.order_by(AttendanceSession.session_date.desc(), AttendanceSession.created_at.desc()).all()
+
+    filtered = []
+    for s in all_sessions:
+        sd = (s.session_date or "").strip()
+        if date_from and sd and sd < date_from:
+            continue
+        if date_to and sd and sd > date_to:
+            continue
+        filtered.append(s)
+
+    course_map = {c.id: c.title for c in db.query(CollegeCourse).filter(CollegeCourse.college_id == target_cid).all()}
+    total_present_records = 0
+    total_possible_records = 0
+    sessions_out = []
+
+    for s in filtered:
+        recs = db.query(AttendanceRecord).filter(AttendanceRecord.session_id == s.id).all()
+        rec_map = {r.user_id: r for r in recs}
+        present_cnt = sum(1 for st in students if rec_map.get(st.id) and rec_map[st.id].status == "present")
+        absent_cnt = max(0, total_students - present_cnt)
+        total_present_records += present_cnt
+        total_possible_records += total_students
+
+        roster = []
+        for st in students:
+            r = rec_map.get(st.id)
+            roster.append({
+                "user_id": st.id,
+                "username": st.username,
+                "email": st.email,
+                "roll_no": st.roll_no or "",
+                "status": r.status if r else "absent",
+                "marked_via": r.marked_via if r else "",
+                "marked_at": r.marked_at.isoformat() if (r and r.marked_at) else "",
+            })
+
+        sessions_out.append({
+            "id": s.id,
+            "course_id": s.course_id,
+            "course_title": course_map.get(s.course_id, ""),
+            "day_id": s.day_id,
+            "title": s.title,
+            "session_date": s.session_date,
+            "code": s.code,
+            "is_open": bool(s.is_open),
+            "present_count": present_cnt,
+            "absent_count": absent_cnt,
+            "unmarked_flag": bool((not s.is_open) and total_students > 0 and present_cnt == 0),
+            "roster": roster,
+        })
+
+    absent_total = max(0, total_possible_records - total_present_records)
+    att_rate = round((total_present_records / total_possible_records) * 100, 1) if total_possible_records > 0 else 0.0
+
+    return {
+        "college_id": target_cid,
+        "kpis": {
+            "total_students": total_students,
+            "present_count": total_present_records,
+            "absent_count": absent_total,
+            "attendance_rate": att_rate,
+            "sessions_covered": len(sessions_out),
+        },
+        "sessions": sessions_out,
+    }
+
+
+@app.post("/api/college/attendance/sessions")
+def create_attendance_session(req: AttendanceSessionCreateReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    target_cid = _resolve_target_college_id(user, req.college_id)
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == req.course_id, CollegeCourse.college_id == target_cid).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found in this college")
+    if not req.title.strip():
+        raise HTTPException(status_code=400, detail="Session title is required")
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    sess = AttendanceSession(
+        college_id=target_cid,
+        course_id=course.id,
+        day_id=req.day_id,
+        title=req.title.strip(),
+        session_date=req.session_date.strip() or today_str,
+        code=_generate_attendance_code(db),
+        is_open=True,
+        created_by_id=user.id,
+    )
+    db.add(sess)
+    db.commit()
+    db.refresh(sess)
+    return {
+        "status": "created",
+        "session": {
+            "id": sess.id,
+            "course_id": sess.course_id,
+            "day_id": sess.day_id,
+            "title": sess.title,
+            "session_date": sess.session_date,
+            "code": sess.code,
+            "is_open": bool(sess.is_open),
+        },
+    }
+
+
+@app.patch("/api/college/attendance/sessions/{session_id}")
+def patch_attendance_session(session_id: int, req: AttendanceSessionPatchReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    sess = db.query(AttendanceSession).filter(AttendanceSession.id == session_id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Attendance session not found")
+    if user.role == "college_admin" and sess.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot modify another college's attendance session")
+    if req.is_open is not None:
+        sess.is_open = bool(req.is_open)
+    if req.regenerate_code:
+        sess.code = _generate_attendance_code(db)
+    db.commit()
+    db.refresh(sess)
+    return {"status": "updated", "id": sess.id, "code": sess.code, "is_open": bool(sess.is_open)}
+
+
+@app.post("/api/college/attendance/sessions/{session_id}/manual")
+def manual_mark_attendance(session_id: int, req: ManualAttendanceReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    sess = db.query(AttendanceSession).filter(AttendanceSession.id == session_id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Attendance session not found")
+    if user.role == "college_admin" and sess.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot modify another college's attendance")
+    status_val = "present" if req.status == "present" else "absent"
+    rec = db.query(AttendanceRecord).filter(AttendanceRecord.session_id == session_id, AttendanceRecord.user_id == req.user_id).first()
+    if rec:
+        rec.status = status_val
+        rec.marked_via = "manual"
+    else:
+        db.add(AttendanceRecord(session_id=session_id, user_id=req.user_id, status=status_val, marked_via="manual"))
+    db.commit()
+    return {"status": "updated", "session_id": session_id, "user_id": req.user_id, "attendance_status": status_val}
+
+
+@app.post("/api/student/attendance/checkin")
+def student_attendance_checkin(req: AttendanceCheckInReq, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    code = (req.code or "").strip().upper()
+    if not code:
+        raise HTTPException(status_code=400, detail="Please enter an attendance code")
+    sess = db.query(AttendanceSession).filter(func.upper(AttendanceSession.code) == code).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Invalid attendance code. Please check with your faculty.")
+    if not sess.is_open:
+        raise HTTPException(status_code=400, detail="This attendance code is closed. Contact your faculty.")
+    if user.role == "student" and user.college_id and sess.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="This attendance code belongs to a different college")
+
+    rec = db.query(AttendanceRecord).filter(AttendanceRecord.session_id == sess.id, AttendanceRecord.user_id == user.id).first()
+    if rec:
+        rec.status = "present"
+        rec.marked_via = "code"
+    else:
+        db.add(AttendanceRecord(session_id=sess.id, user_id=user.id, status="present", marked_via="code"))
+    db.commit()
+    return {
+        "status": "present",
+        "session_id": sess.id,
+        "title": sess.title,
+        "session_date": sess.session_date,
+        "message": f"Marked Present for {sess.title} ({sess.session_date})",
+    }
+
+
+@app.get("/api/student/attendance/history")
+def student_attendance_history(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    if not user.college_id:
+        return {"records": [], "present_count": 0, "total_sessions": 0, "attendance_rate": 0.0}
+    sessions = db.query(AttendanceSession).filter(AttendanceSession.college_id == user.college_id).order_by(AttendanceSession.session_date.desc(), AttendanceSession.created_at.desc()).all()
+    recs = {r.session_id: r for r in db.query(AttendanceRecord).filter(AttendanceRecord.user_id == user.id).all()}
+    course_map = {c.id: c.title for c in db.query(CollegeCourse).filter(CollegeCourse.college_id == user.college_id).all()}
+    out = []
+    present_cnt = 0
+    for s in sessions:
+        r = recs.get(s.id)
+        st = r.status if r else "absent"
+        if st == "present":
+            present_cnt += 1
+        out.append({
+            "session_id": s.id,
+            "course_title": course_map.get(s.course_id, ""),
+            "title": s.title,
+            "session_date": s.session_date,
+            "status": st,
+            "marked_via": r.marked_via if r else "",
+            "is_open": bool(s.is_open),
+        })
+    total = len(sessions)
+    rate = round((present_cnt / total) * 100, 1) if total > 0 else 0.0
+    return {"records": out, "present_count": present_cnt, "total_sessions": total, "attendance_rate": rate}
+
+
+# =========================================================================
+# COURSE MODULES & INTERACTIVE CODING ASSIGNMENT RUNNER (PUBLIC + HIDDEN)
+# =========================================================================
+@app.post("/api/college/courses/{course_id}/modules")
+def create_course_module(course_id: int, req: CourseModuleReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    if user.role == "college_admin" and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot modify another college's course")
+    if not req.title.strip():
+        raise HTTPException(status_code=400, detail="Module title is required")
+    mod = CourseModule(
+        course_id=course.id,
+        title=req.title.strip(),
+        duration_label=req.duration_label.strip() or "15 Days",
+        order_index=max(1, int(req.order_index or (len(course.modules) + 1))),
+    )
+    db.add(mod)
+    db.commit()
+    db.refresh(course)
+    return {"status": "created", "module_id": mod.id, "course": _serialize_course(db, course, user)}
+
+
+@app.put("/api/college/modules/{module_id}")
+def update_course_module(module_id: int, req: CourseModuleReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    mod = db.query(CourseModule).filter(CourseModule.id == module_id).first()
+    if not mod:
+        raise HTTPException(status_code=404, detail="Module not found")
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == mod.course_id).first()
+    if user.role == "college_admin" and course and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot modify another college's module")
+    mod.title = req.title.strip() or mod.title
+    mod.duration_label = req.duration_label.strip() or mod.duration_label
+    mod.order_index = max(1, int(req.order_index or mod.order_index))
+    db.commit()
+    db.refresh(course)
+    return {"status": "updated", "course": _serialize_course(db, course, user)}
+
+
+@app.delete("/api/college/modules/{module_id}")
+def delete_course_module(module_id: int, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    mod = db.query(CourseModule).filter(CourseModule.id == module_id).first()
+    if not mod:
+        raise HTTPException(status_code=404, detail="Module not found")
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == mod.course_id).first()
+    if user.role == "college_admin" and course and course.college_id != user.college_id:
+        raise HTTPException(status_code=403, detail="Cannot delete another college's module")
+    db.query(CourseDay).filter(CourseDay.module_id == module_id).update({"module_id": None})
+    db.delete(mod)
+    db.commit()
+    return {"status": "deleted", "id": module_id}
+
+
+@app.post("/api/college/days/{day_id}/coding/{assignment_id}/run")
+def run_day_coding_assignment(day_id: int, assignment_id: str, req: CodingAssignmentRunReq, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    day = db.query(CourseDay).filter(CourseDay.id == day_id).first()
+    if not day:
+        raise HTTPException(status_code=404, detail="Chapter / Day not found")
+    course = db.query(CollegeCourse).filter(CollegeCourse.id == day.course_id).first()
+    if user.role == "student" and course and user.college_id != course.college_id:
+        raise HTTPException(status_code=403, detail="Not enrolled in this college's course")
+
+    coding_list = _safe_json_list(day.coding_assignments_json)
+    target = None
+    for idx, ca in enumerate(coding_list):
+        cid = str(ca.get("id") or f"ca_{idx+1}")
+        if cid == assignment_id:
+            target = ca
+            break
+    if not target:
+        raise HTTPException(status_code=404, detail="Coding assignment not found")
+
+    pub_tests = str(target.get("public_tests") or "").strip()
+    hid_tests = str(target.get("hidden_tests") or "").strip()
+
+    pub_ok, pub_out, pub_ms = execute_submission(req.code, pub_tests or "assert True")
+    if req.mode != "submit" or not hid_tests:
+        return {
+            "mode": req.mode,
+            "passed": pub_ok,
+            "public_passed": pub_ok,
+            "hidden_passed": None if req.mode != "submit" else True,
+            "runtime_ms": pub_ms,
+            "output": pub_out,
+        }
+
+    hid_ok, hid_out, hid_ms = execute_submission(req.code, hid_tests)
+    overall = pub_ok and hid_ok
+    safe_summary = (
+        f"Public Test Cases: {'PASSED' if pub_ok else 'FAILED'}\n{pub_out}\n\n"
+        f"Hidden Test Cases: {'ALL PASSED' if hid_ok else 'FAILED (one or more hidden edge cases did not pass)'}"
+    )
+    return {
+        "mode": "submit",
+        "passed": overall,
+        "public_passed": pub_ok,
+        "hidden_passed": hid_ok,
+        "runtime_ms": pub_ms + hid_ms,
+        "output": safe_summary,
+    }
