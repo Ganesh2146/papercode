@@ -1,5 +1,5 @@
 import glob, json, os
-from sqlalchemy import func, inspect, text
+from sqlalchemy import func, inspect
 from sqlalchemy.orm import Session
 from .database import Base, engine, SessionLocal
 from .models import Paper, Problem, User
@@ -28,10 +28,10 @@ def _ensure_schema_upgrades():
             stmts.append(f"ALTER TABLE users ADD COLUMN {hcol} VARCHAR(80) NOT NULL DEFAULT ''")
     with engine.begin() as conn:
         for sql in stmts:
-            conn.execute(text(sql))
+            conn.exec_driver_sql(sql)
         # Ensure legacy rows never have NULL is_active or roll_no
-        conn.execute(text("UPDATE users SET is_active = TRUE WHERE is_active IS NULL"))
-        conn.execute(text("UPDATE users SET roll_no = '' WHERE roll_no IS NULL"))
+        conn.exec_driver_sql("UPDATE users SET is_active = TRUE WHERE is_active IS NULL")
+        conn.exec_driver_sql("UPDATE users SET roll_no = '' WHERE roll_no IS NULL")
 
     if "colleges" in insp.get_table_names():
         col_cols = {c["name"] for c in insp.get_columns("colleges")}
@@ -45,13 +45,13 @@ def _ensure_schema_upgrades():
         if c_stmts:
             with engine.begin() as conn:
                 for sql in c_stmts:
-                    conn.execute(text(sql))
+                    conn.exec_driver_sql(sql)
 
     if "course_days" in insp.get_table_names():
         day_cols = {c["name"] for c in insp.get_columns("course_days")}
         if "module_id" not in day_cols:
             with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE course_days ADD COLUMN module_id INTEGER"))
+                conn.exec_driver_sql("ALTER TABLE course_days ADD COLUMN module_id INTEGER")
 
 
 def seed_database(db: Session | None = None):

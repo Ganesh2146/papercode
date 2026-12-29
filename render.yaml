@@ -11,3 +11,5 @@ services:
         generateValue: true
       - key: DATABASE_URL
         value: sqlite:///./papercode.db
+      - key: PYTHON_VERSION
+        value: "3.12.8"

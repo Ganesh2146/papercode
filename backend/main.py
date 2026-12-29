@@ -1186,6 +1186,20 @@ def college_update_student(user_id: int, req: UserAccessUpdateReq, user: User = 
     return {"status": "updated", "student": _serialize_user(db, student)}
 
 
+def _cleanup_user_references(db: Session, user_id: int):
+    db.query(DayFeedback).filter(DayFeedback.user_id == user_id).delete(synchronize_session=False)
+    db.query(AttendanceRecord).filter(AttendanceRecord.user_id == user_id).delete(synchronize_session=False)
+    db.query(ExternalSolvedProblem).filter(ExternalSolvedProblem.user_id == user_id).delete(synchronize_session=False)
+    db.query(Submission).filter(Submission.user_id == user_id).delete(synchronize_session=False)
+    db.query(TrackActivity).filter(TrackActivity.user_id == user_id).delete(synchronize_session=False)
+    db.query(SavedJob).filter(SavedJob.user_id == user_id).delete(synchronize_session=False)
+    db.query(ColdMail).filter(ColdMail.user_id == user_id).delete(synchronize_session=False)
+    db.query(CollegeCourse).filter(CollegeCourse.created_by_id == user_id).update({"created_by_id": None}, synchronize_session=False)
+    db.query(AttendanceSession).filter(AttendanceSession.created_by_id == user_id).update({"created_by_id": None}, synchronize_session=False)
+    db.query(QuestionBankItem).filter(QuestionBankItem.created_by_id == user_id).update({"created_by_id": None}, synchronize_session=False)
+    db.query(CollegeQuestionBank).filter(CollegeQuestionBank.created_by_id == user_id).update({"created_by_id": None}, synchronize_session=False)
+
+
 @app.delete("/api/college/students/{user_id}")
 def college_delete_student(user_id: int, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
     student = db.query(User).filter(User.id == user_id, User.role == "student").first()
@@ -1193,6 +1207,7 @@ def college_delete_student(user_id: int, user: User = Depends(require_college_ad
         raise HTTPException(status_code=404, detail="Student not found")
     if user.role == "college_admin" and student.college_id != user.college_id:
         raise HTTPException(status_code=403, detail="You can only delete students belonging to your college")
+    _cleanup_user_references(db, student.id)
     db.delete(student)
     db.commit()
     return {"status": "deleted", "id": user_id}
@@ -1342,9 +1357,30 @@ def admin_delete_college(college_id: int, admin: User = Depends(require_admin), 
     col = db.query(College).filter(College.id == college_id).first()
     if not col:
         raise HTTPException(status_code=404, detail="College not found")
-    # Remove college admins and unassign students from deleted college
-    db.query(User).filter(User.college_id == college_id, User.role == "college_admin").delete()
-    db.query(User).filter(User.college_id == college_id, User.role == "student").update({"college_id": None})
+    # Clean up attendance, courses, question banks, and college admins cleanly for PostgreSQL FKs
+    sess_ids = [r[0] for r in db.query(AttendanceSession.id).filter(AttendanceSession.college_id == college_id).all()]
+    if sess_ids:
+        db.query(AttendanceRecord).filter(AttendanceRecord.session_id.in_(sess_ids)).delete(synchronize_session=False)
+        db.query(AttendanceSession).filter(AttendanceSession.id.in_(sess_ids)).delete(synchronize_session=False)
+    crs_ids = [r[0] for r in db.query(CollegeCourse.id).filter(CollegeCourse.college_id == college_id).all()]
+    if crs_ids:
+        day_ids = [r[0] for r in db.query(CourseDay.id).filter(CourseDay.course_id.in_(crs_ids)).all()]
+        if day_ids:
+            db.query(DayFeedback).filter(DayFeedback.day_id.in_(day_ids)).delete(synchronize_session=False)
+            db.query(CourseDay).filter(CourseDay.id.in_(day_ids)).delete(synchronize_session=False)
+        db.query(CourseModule).filter(CourseModule.course_id.in_(crs_ids)).delete(synchronize_session=False)
+        db.query(CollegeCourse).filter(CollegeCourse.id.in_(crs_ids)).delete(synchronize_session=False)
+    bank_ids = [r[0] for r in db.query(CollegeQuestionBank.id).filter(CollegeQuestionBank.college_id == college_id).all()]
+    if bank_ids:
+        db.query(CollegeQuestionBankEntry).filter(CollegeQuestionBankEntry.bank_id.in_(bank_ids)).delete(synchronize_session=False)
+        db.query(CollegeQuestionBank).filter(CollegeQuestionBank.id.in_(bank_ids)).delete(synchronize_session=False)
+    db.query(QuestionBankItem).filter(QuestionBankItem.college_id == college_id).update({"college_id": None}, synchronize_session=False)
+    c_admin_ids = [r[0] for r in db.query(User.id).filter(User.college_id == college_id, User.role == "college_admin").all()]
+    for aid in c_admin_ids:
+        _cleanup_user_references(db, aid)
+    if c_admin_ids:
+        db.query(User).filter(User.id.in_(c_admin_ids)).delete(synchronize_session=False)
+    db.query(User).filter(User.college_id == college_id, User.role == "student").update({"college_id": None}, synchronize_session=False)
     db.delete(col)
     db.commit()
     return {"status": "deleted", "id": college_id}
@@ -1409,6 +1445,7 @@ def admin_delete_student(user_id: int, admin: User = Depends(require_admin), db:
     student = db.query(User).filter(User.id == user_id, User.role != "admin").first()
     if not student:
         raise HTTPException(status_code=404, detail="User not found")
+    _cleanup_user_references(db, student.id)
     db.delete(student)
     db.commit()
     return {"status": "deleted", "id": user_id}
@@ -1824,6 +1861,10 @@ def delete_college_course(course_id: int, user: User = Depends(require_college_a
         raise HTTPException(status_code=404, detail="Course not found")
     if user.role == "college_admin" and course.college_id != user.college_id:
         raise HTTPException(status_code=403, detail="Cannot delete another college's course")
+    sess_ids = [r[0] for r in db.query(AttendanceSession.id).filter(AttendanceSession.course_id == course_id).all()]
+    if sess_ids:
+        db.query(AttendanceRecord).filter(AttendanceRecord.session_id.in_(sess_ids)).delete(synchronize_session=False)
+        db.query(AttendanceSession).filter(AttendanceSession.id.in_(sess_ids)).delete(synchronize_session=False)
     db.delete(course)
     db.commit()
     return {"status": "deleted", "id": course_id}
@@ -1855,8 +1896,9 @@ def create_course_day(course_id: int, req: CourseDayUpsertReq, user: User = Depe
     )
     db.add(day)
     db.commit()
+    db.refresh(day)
     db.refresh(course)
-    return {"status": "created", "course": _serialize_course(db, course, user)}
+    return {"status": "created", "day_id": day.id, "course": _serialize_course(db, course, user)}
 
 
 @app.put("/api/college/days/{day_id}")
@@ -2237,7 +2279,10 @@ def run_day_coding_assignment(day_id: int, assignment_id: str, req: CodingAssign
     pub_tests = str(target.get("public_tests") or "").strip()
     hid_tests = str(target.get("hidden_tests") or "").strip()
 
-    pub_ok, pub_out, pub_ms = execute_submission(req.code, pub_tests or "assert True")
+    pub_res = execute_submission(req.code, pub_tests or "assert True")
+    pub_ok = bool(pub_res["passed"])
+    pub_out = str(pub_res["output"])
+    pub_ms = int(pub_res["runtime_ms"])
     if req.mode != "submit" or not hid_tests:
         return {
             "mode": req.mode,
@@ -2248,7 +2293,9 @@ def run_day_coding_assignment(day_id: int, assignment_id: str, req: CodingAssign
             "output": pub_out,
         }
 
-    hid_ok, hid_out, hid_ms = execute_submission(req.code, hid_tests)
+    hid_res = execute_submission(req.code, hid_tests)
+    hid_ok = bool(hid_res["passed"])
+    hid_ms = int(hid_res["runtime_ms"])
     overall = pub_ok and hid_ok
     safe_summary = (
         f"Public Test Cases: {'PASSED' if pub_ok else 'FAILED'}\n{pub_out}\n\n"

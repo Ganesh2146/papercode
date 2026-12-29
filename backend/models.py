@@ -209,7 +209,6 @@ class CourseModule(Base):
     __tablename__ = "course_modules"
     id = Column(Integer, primary_key=True, index=True)
     course_id = Column(Integer, ForeignKey("college_courses.id"), nullable=False, index=True)
-    module_id = Column(Integer, ForeignKey("course_modules.id"), nullable=True, index=True)
     title = Column(String(220), nullable=False)
     duration_label = Column(String(64), default="", nullable=False)
     order_index = Column(Integer, default=1, nullable=False)
@@ -223,6 +222,7 @@ class CourseDay(Base):
     __tablename__ = "course_days"
     id = Column(Integer, primary_key=True, index=True)
     course_id = Column(Integer, ForeignKey("college_courses.id"), nullable=False, index=True)
+    module_id = Column(Integer, ForeignKey("course_modules.id"), nullable=True, index=True)
     day_number = Column(Integer, default=1, nullable=False)
     title = Column(String(220), nullable=False)
     session_date = Column(String(32), default="", nullable=False)  # YYYY-MM-DD

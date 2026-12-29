@@ -10366,7 +10366,7 @@ Return ONLY valid JSON with this exact schema:
                 <!-- Feedback Tab -->
                 <div class="space-y-3">
                   ${!isAdminMode ? `
-                    <form id="dayFeedbackForm" data-day-id="${dk}" class="pc-card p-4 space-y-2.5">
+                    <form class="dayFeedbackForm pc-card p-4 space-y-2.5" data-day-id="${dk}">
                       <div class="flex items-center justify-between">
                         <div class="text-xs font-bold text-primary">Rate Day ${day.day_number}: ${escapeHtml(day.title)}</div>
                         ${day.my_feedback ? `<span class="text-[11px] font-mono-ui text-emerald-500 font-bold">Submitted (${day.my_feedback.rating}★)</span>` : ''}
@@ -12157,9 +12157,15 @@ Return ONLY valid JSON with this exact schema:
       // College Panel Navigation & Student Management
       const colSel = document.getElementById('collegePanelSelector');
       if (colSel) colSel.addEventListener('change', (e) => {
-        state.selectedCollegeId = e.target.value ? Number(e.target.value) : null;
+        const rawV = e.target.value;
+        state.selectedCollegeId = rawV ? (isNaN(Number(rawV)) ? rawV : Number(rawV)) : null;
         state.activeCollegeBankId = null;
+        state.activeCourseId = null;
+        state.activeAttendanceSessionId = null;
         refreshCollegeData();
+        refreshCollegeApprovals();
+        refreshCollegeCourses();
+        refreshCollegeAttendance();
       });
 
       document.querySelectorAll('[data-college-tab]').forEach(btn => {
@@ -13095,6 +13101,8 @@ Return ONLY valid JSON with this exact schema:
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) { showToast(data.detail || 'Failed to add day', 'error'); return; }
+          if (data.day_id) state.lmsExpandedDays[String(data.day_id)] = true;
+          state.lmsAddChapterModuleId = null;
         } else {
           const all = loadLocalCourses();
           const c = all.find(x => String(x.id) === String(courseId));
@@ -13127,8 +13135,7 @@ Return ONLY valid JSON with this exact schema:
         });
       });
 
-      const fbForm = document.getElementById('dayFeedbackForm');
-      if (fbForm) fbForm.addEventListener('submit', async (e) => {
+      document.querySelectorAll('.dayFeedbackForm').forEach(fbForm => fbForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const did = fbForm.getAttribute('data-day-id');
         const fd = new FormData(fbForm);
@@ -13150,7 +13157,7 @@ Return ONLY valid JSON with this exact schema:
         }
         showToast('Feedback submitted! Thank you.', 'success');
         refreshCollegeCourses();
-      });
+      }));
 
       document.querySelectorAll('[data-toggle-practice-plat]').forEach(btn => {
         btn.addEventListener('click', async () => {
