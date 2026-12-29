@@ -138,6 +138,13 @@ class CollegeBankCreateReq(BaseModel):
     college_id: int | None = None
 
 
+class CollegeApprovalsUpdateReq(BaseModel):
+    college_id: int | None = None
+    approved_papers: list[str] = []
+    approved_roadmaps: list[str] = []
+    approved_features: dict[str, bool] = {"interview": True, "jobs": True, "leaderboard": True, "qbank": True}
+
+
 class CollegeBankEntryAddReq(BaseModel):
     entry_source: str  # paper_problem | bank_item
     paper_slug: str = ""
@@ -192,14 +199,49 @@ def _user_track_history(db: Session, user_id: int) -> tuple[dict, list[dict]]:
     return track_map, activity_log
 
 
+def _get_college_approvals(col: College | None) -> dict:
+    default_feats = {"interview": True, "jobs": True, "leaderboard": True, "qbank": True}
+    if not col:
+        return {"approved_papers": [], "approved_roadmaps": [], "approved_features": default_feats}
+    try:
+        papers = json.loads(col.approved_papers_json or "[]")
+        if not isinstance(papers, list):
+            papers = []
+    except Exception:
+        papers = []
+    try:
+        roadmaps = json.loads(col.approved_roadmaps_json or "[]")
+        if not isinstance(roadmaps, list):
+            roadmaps = []
+    except Exception:
+        roadmaps = []
+    try:
+        feats = json.loads(col.approved_features_json or "{}")
+        if not isinstance(feats, dict):
+            feats = {}
+    except Exception:
+        feats = {}
+    merged_feats = {**default_feats, **{k: bool(v) for k, v in feats.items()}}
+    return {"approved_papers": papers, "approved_roadmaps": roadmaps, "approved_features": merged_feats}
+
+
+def _student_college_approvals(db: Session, user: User | None) -> dict | None:
+    if not user or user.role != "student" or not user.college_id:
+        return None
+    col = db.query(College).filter(College.id == user.college_id).first()
+    return _get_college_approvals(col)
+
+
 def _serialize_user(db: Session, user: User) -> dict:
     solved_ids = _user_solved_task_ids(db, user.id)
     track_history, activity_log = _user_track_history(db, user.id)
     college_name = ""
+    college_approvals = None
     if user.college_id:
         col = db.query(College).filter(College.id == user.college_id).first()
         if col:
             college_name = col.name
+            college_approvals = _get_college_approvals(col)
     return {
         "id": user.id,
         "username": user.username,
@@ -208,6 +250,7 @@ def _serialize_user(db: Session, user: User) -> dict:
         "tier": user.tier,
         "college_id": user.college_id,
         "college_name": college_name,
+        "college_approvals": college_approvals,
         "roll_no": user.roll_no or "",
         "is_active": bool(user.is_active),
         "xp": user.xp,
@@ -386,7 +429,12 @@ def list_papers(user: User | None = Depends(get_current_user_optional), db: Sess
         ).all()
         solved_set = {(r[0], r[1]) for r in rows}
 
+    approvals = _student_college_approvals(db, user)
+    approved_paper_set = set(approvals["approved_papers"]) if approvals is not None else None
+
     papers = db.query(Paper).all()
+    if approved_paper_set is not None:
+        papers = [p for p in papers if p.slug in approved_paper_set]
     out = []
     for p in papers:
         out.append({
@@ -409,6 +457,9 @@ def list_papers(user: User | None = Depends(get_current_user_optional), db: Sess
 
 @app.get("/api/papers/{slug}/problems/{problem_id}")
 def get_problem(slug: str, problem_id: str, user: User | None = Depends(get_current_user_optional), db: Session = Depends(get_db)):
+    approvals = _student_college_approvals(db, user)
+    if approvals is not None and slug not in set(approvals["approved_papers"]):
+        raise HTTPException(status_code=403, detail="This paper has not been approved by your College Admin")
     paper = db.query(Paper).filter(Paper.slug == slug).first()
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
@@ -570,9 +621,21 @@ def sync_guest_progress_batch(req: SyncBatchReq, user: User = Depends(require_us
 
 
 @app.get("/api/roadmaps")
-def get_roadmaps():
+def get_roadmaps(user: User | None = Depends(get_current_user_optional), db: Session = Depends(get_db)):
     with open(os.path.join(DATA_DIR, "roadmaps.json"), "r", encoding="utf-8") as f:
-        return {"roadmaps": json.load(f)}
+        roadmaps = json.load(f)
+    approvals = _student_college_approvals(db, user)
+    if approvals is not None:
+        rm_set = set(approvals["approved_roadmaps"])
+        p_set = set(approvals["approved_papers"])
+        filtered = []
+        for rm in roadmaps:
+            if rm.get("id") in rm_set:
+                rm_copy = dict(rm)
+                rm_copy["steps"] = [st for st in rm.get("steps", []) if st.get("paperId") in p_set]
+                filtered.append(rm_copy)
+        return {"roadmaps": filtered}
+    return {"roadmaps": roadmaps}
 
 
 @app.get("/api/jobs")
@@ -590,8 +653,11 @@ def get_professors(user: User = Depends(require_user)):
 
 
 @app.get("/api/leaderboard")
-def get_leaderboard(db: Session = Depends(get_db)):
-    students = db.query(User).filter(User.role == "student", User.is_active == True).order_by(User.xp.desc(), User.id.asc()).limit(100).all()
+def get_leaderboard(user: User | None = Depends(get_current_user_optional), db: Session = Depends(get_db)):
+    q = db.query(User).filter(User.role == "student", User.is_active == True)
+    if user and user.role == "student" and user.college_id:
+        q = q.filter(User.college_id == user.college_id)
+    students = q.order_by(User.xp.desc(), User.id.asc()).limit(100).all()
     college_names = {c.id: c.name for c in db.query(College.id, College.name).all()}
     board = []
     for u in students:
@@ -627,8 +693,22 @@ def list_cold_mails(user: User = Depends(require_user), db: Session = Depends(ge
 # GLOBAL QUESTION BANK (ALL PUBLISHED PAPERS + ALL COLLEGE/ADMIN CODING & MCQ)
 # =========================================================================
 @app.get("/api/question-bank/global")
-def get_global_question_bank(db: Session = Depends(get_db)):
+def get_global_question_bank(user: User | None = Depends(get_current_user_optional), db: Session = Depends(get_db)):
     college_names = {c.id: c.name for c in db.query(College.id, College.name).all()}
+    if user and user.role == "student" and user.college_id:
+        banks = db.query(CollegeQuestionBank).filter(
+            CollegeQuestionBank.college_id == user.college_id,
+            CollegeQuestionBank.is_published == True,
+        ).order_by(CollegeQuestionBank.created_at.desc()).all()
+        seen = set()
+        approved_qs = []
+        for b in banks:
+            ser = _serialize_college_bank(db, b, college_names)
+            for ent in ser["entries"]:
+                if ent["uid"] not in seen:
+                    seen.add(ent["uid"])
+                    approved_qs.append(ent)
+        return {"questions": approved_qs, "total": len(approved_qs)}
     questions = []
 
     # 1. All custom Coding & MCQ questions from Main Admin and all Colleges
@@ -901,6 +981,39 @@ def remove_entry_from_college_bank(bank_id: int, entry_id: int, user: User = Dep
     db.delete(ent)
     db.commit()
     return {"status": "removed", "entry_id": entry_id}
+
+
+# =========================================================================
+# COLLEGE CONTENT APPROVALS (PAPERS, ROADMAPS & PLATFORM MODULES)
+# =========================================================================
+@app.get("/api/college/approvals")
+def get_college_approvals_api(college_id: int | None = Query(default=None), user: User = Depends(require_user), db: Session = Depends(get_db)):
+    if user.role == "student":
+        if not user.college_id:
+            return {"college_id": None, "approved_papers": [], "approved_roadmaps": [], "approved_features": {"interview": True, "jobs": True, "leaderboard": True, "qbank": True}}
+        target_cid = user.college_id
+    else:
+        target_cid = _resolve_target_college_id(user, college_id)
+    col = db.query(College).filter(College.id == target_cid).first()
+    if not col:
+        raise HTTPException(status_code=404, detail="College not found")
+    return {"college_id": col.id, "college_name": col.name, **_get_college_approvals(col)}
+
+
+@app.put("/api/college/approvals")
+def update_college_approvals_api(req: CollegeApprovalsUpdateReq, user: User = Depends(require_college_admin), db: Session = Depends(get_db)):
+    target_cid = _resolve_target_college_id(user, req.college_id)
+    col = db.query(College).filter(College.id == target_cid).first()
+    if not col:
+        raise HTTPException(status_code=404, detail="College not found")
+    col.approved_papers_json = json.dumps(sorted(set(str(x).strip() for x in req.approved_papers if str(x).strip())))
+    col.approved_roadmaps_json = json.dumps(sorted(set(str(x).strip() for x in req.approved_roadmaps if str(x).strip())))
+    default_feats = {"interview": True, "jobs": True, "leaderboard": True, "qbank": True}
+    merged_feats = {**default_feats, **{k: bool(v) for k, v in (req.approved_features or {}).items() if k in default_feats}}
+    col.approved_features_json = json.dumps(merged_feats)
+    db.commit()
+    db.refresh(col)
+    return {"status": "updated", "college_id": col.id, **_get_college_approvals(col)}
 
 
 # =========================================================================

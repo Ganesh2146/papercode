@@ -16,6 +16,9 @@ class College(Base):
     city = Column(String(120), default="", nullable=False)
     tier = Column(String(16), default="plus", nullable=False)  # free | plus | pro
     is_active = Column(Boolean, default=True, nullable=False)
+    approved_papers_json = Column(Text, default="[]", nullable=False)
+    approved_roadmaps_json = Column(Text, default="[]", nullable=False)
+    approved_features_json = Column(Text, default='{"interview":true,"jobs":true,"leaderboard":true,"qbank":true}', nullable=False)
     created_at = Column(DateTime, default=utcnow)
 
     users = relationship("User", back_populates="college")

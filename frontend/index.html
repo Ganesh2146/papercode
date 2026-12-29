@@ -5652,30 +5652,51 @@ exec(${JSON.stringify(testSuite)}, _ns)
     let BACKEND_ONLINE = null;
     let BACKEND_CHECK_PROMISE = null;
 
-    async function detectBackendApi() {
-      if (BACKEND_ONLINE !== null) return BACKEND_ONLINE;
-      if (window.location.protocol === 'file:' || !window.location.host) {
+    function isStandalonePreviewHost() {
+      const proto = window.location.protocol;
+      const host = String(window.location.host || '').toLowerCase();
+      return proto === 'file:' || proto === 'blob:' || proto === 'about:' || !host || host.includes('googleusercontent') || host.includes('usercontent.goog');
+    }
+
+    async function detectBackendApi(forceRetry = false) {
+      if (BACKEND_ONLINE === true) return true;
+      if (isStandalonePreviewHost()) {
         BACKEND_ONLINE = false;
         return false;
       }
-      if (!BACKEND_CHECK_PROMISE) {
-        BACKEND_CHECK_PROMISE = (async () => {
-          try {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 1800);
-            const res = await fetch('/api/health', { signal: ctrl.signal });
-            clearTimeout(timer);
-            if (res.ok) {
-              const data = await res.json().catch(() => ({}));
-              BACKEND_ONLINE = Boolean(data && data.service === 'papercode-fullstack');
-              return BACKEND_ONLINE;
+      if (!forceRetry && BACKEND_CHECK_PROMISE) return BACKEND_CHECK_PROMISE;
+      BACKEND_CHECK_PROMISE = (async () => {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 15000);
+          const res = await fetch('/api/health', { signal: ctrl.signal });
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data && data.service === 'papercode-fullstack') {
+              BACKEND_ONLINE = true;
+              return true;
             }
-          } catch (e) {}
-          BACKEND_ONLINE = false;
-          return false;
-        })();
-      }
+          }
+        } catch (e) {}
+        BACKEND_CHECK_PROMISE = null;
+        return false;
+      })();
       return BACKEND_CHECK_PROMISE;
+    }
+
+    async function postAuthEndpoint(url, payload) {
+      if (isStandalonePreviewHost()) return { fallback: true };
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 404 || res.status === 405) return { fallback: true };
+      BACKEND_ONLINE = true;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Authentication failed (HTTP ${res.status})`);
+      return { fallback: false, data };
     }
 
     function hasBackendApi() {
@@ -5871,6 +5892,114 @@ exec(${JSON.stringify(testSuite)}, _ns)
               college_id: s.college_id, created_at: s.created_at || ''
             }));
         }
+      }
+      await refreshCollegeApprovals();
+      render();
+    }
+
+    function isCollegeStudent() {
+      return Boolean(state.authUser && state.authUser.role === 'student' && state.authUser.college_id);
+    }
+
+    function getStudentApprovals() {
+      const def = { approved_papers: [], approved_roadmaps: [], approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true } };
+      if (!isCollegeStudent()) return null;
+      if (state.authUser.college_approvals) {
+        return {
+          approved_papers: Array.isArray(state.authUser.college_approvals.approved_papers) ? state.authUser.college_approvals.approved_papers : [],
+          approved_roadmaps: Array.isArray(state.authUser.college_approvals.approved_roadmaps) ? state.authUser.college_approvals.approved_roadmaps : [],
+          approved_features: { ...def.approved_features, ...(state.authUser.college_approvals.approved_features || {}) }
+        };
+      }
+      // Standalone local fallback lookup
+      const col = loadLocalColleges().find(c => String(c.id) === String(state.authUser.college_id));
+      if (col && col.approvals) {
+        return {
+          approved_papers: Array.isArray(col.approvals.approved_papers) ? col.approvals.approved_papers : [],
+          approved_roadmaps: Array.isArray(col.approvals.approved_roadmaps) ? col.approvals.approved_roadmaps : [],
+          approved_features: { ...def.approved_features, ...(col.approvals.approved_features || {}) }
+        };
+      }
+      return def;
+    }
+
+    function getVisiblePapers() {
+      const appr = getStudentApprovals();
+      if (!appr) return PAPERS;
+      const pSet = new Set(appr.approved_papers || []);
+      return PAPERS.filter(p => pSet.has(p.id));
+    }
+
+    function getVisibleRoadmaps() {
+      const appr = getStudentApprovals();
+      if (!appr) return ROADMAPS;
+      const rmSet = new Set(appr.approved_roadmaps || []);
+      const pSet = new Set(appr.approved_papers || []);
+      return ROADMAPS
+        .filter(r => rmSet.has(r.id))
+        .map(r => ({ ...r, steps: (r.steps || []).filter(s => pSet.has(s.paperId)) }));
+    }
+
+    function isFeatureApproved(featKey) {
+      const appr = getStudentApprovals();
+      if (!appr) return true;
+      return Boolean(appr.approved_features && appr.approved_features[featKey]);
+    }
+
+    function renderCollegeDisabledCard(moduleName) {
+      return `
+        <div class="max-w-lg mx-auto py-12 pc-card p-8 text-center space-y-3">
+          <div class="w-12 h-12 rounded-full bg-accent-soft text-accent flex items-center justify-center mx-auto">
+            <i data-lucide="lock" class="w-6 h-6"></i>
+          </div>
+          <h1 class="font-display text-2xl font-bold text-primary">${escapeHtml(moduleName)} Not Enabled</h1>
+          <p class="text-xs text-secondary">Your College Admin has not approved <strong>${escapeHtml(moduleName)}</strong> for students yet. You can view all papers, roadmaps, and question banks approved by your college.</p>
+          <div class="pt-2 flex justify-center gap-2">
+            <button type="button" data-nav="papers" class="pc-btn-primary px-4 py-2 text-xs">Approved Papers</button>
+            <button type="button" data-nav="roadmaps" class="pc-btn-secondary px-4 py-2 text-xs">Approved Roadmaps</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function refreshCollegeApprovals() {
+      if (!state.authUser) return;
+      const isMain = state.authUser.role === 'admin';
+      const isCol = state.authUser.role === 'college_admin';
+      const cid = isCol ? state.authUser.college_id : (isMain ? state.selectedCollegeId : state.authUser.college_id);
+      if (!cid) return;
+      const def = { approved_papers: [], approved_roadmaps: [], approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true } };
+      const online = await detectBackendApi();
+      if (online && state.authToken && !state.authToken.startsWith('local-')) {
+        try {
+          const res = await fetch(`/api/college/approvals?college_id=${encodeURIComponent(cid)}`, { headers: authHeaders() });
+          if (res.ok) {
+            const data = await res.json();
+            const parsed = {
+              approved_papers: data.approved_papers || [],
+              approved_roadmaps: data.approved_roadmaps || [],
+              approved_features: { ...def.approved_features, ...(data.approved_features || {}) }
+            };
+            state.collegeApprovalsDraft = parsed;
+            if (isCollegeStudent()) {
+              state.authUser.college_approvals = parsed;
+              saveState();
+            }
+            render();
+            return;
+          }
+        } catch (e) {}
+      }
+      const col = loadLocalColleges().find(c => String(c.id) === String(cid));
+      const localAppr = (col && col.approvals) ? {
+        approved_papers: col.approvals.approved_papers || [],
+        approved_roadmaps: col.approvals.approved_roadmaps || [],
+        approved_features: { ...def.approved_features, ...(col.approvals.approved_features || {}) }
+      } : def;
+      state.collegeApprovalsDraft = localAppr;
+      if (isCollegeStudent()) {
+        state.authUser.college_approvals = localAppr;
+        saveState();
       }
       render();
     }
@@ -6640,7 +6769,9 @@ exec(${JSON.stringify(testSuite)}, _ns)
       qbankSearch: '',
       qbankCreateType: 'mcq',
       mcqSelections: {},
-      adminUserFilterRole: 'all'
+      adminUserFilterRole: 'all',
+      collegeApprovalsDraft: { approved_papers: [], approved_roadmaps: [], approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true } },
+      collegeApprovalsSearch: ''
     };
 
     function loadState() {
@@ -6774,6 +6905,10 @@ exec(${JSON.stringify(testSuite)}, _ns)
       const mAdmin = document.getElementById('mobileAdminNavBtn');
       if (dAdmin) dAdmin.style.display = isAdmin ? '' : 'none';
       if (mAdmin) mAdmin.style.display = isAdmin ? '' : 'none';
+      ['interview', 'jobs', 'leaderboard', 'qbank'].forEach(fk => {
+        const ok = isFeatureApproved(fk);
+        document.querySelectorAll(`header [data-nav="${fk}"]`).forEach(el => { el.style.display = ok ? '' : 'none'; });
+      });
       const dCol = document.getElementById('desktopCollegeNavBtn');
       const mCol = document.getElementById('mobileCollegeNavBtn');
       if (dCol) dCol.style.display = (isCollegeAdmin || isAdmin) ? '' : 'none';
@@ -7106,11 +7241,22 @@ Return ONLY valid JSON with this exact schema:
     // =========================================================================
     function renderHomeView() {
       const dInfo = DESIGN_INFO[state.design];
-      const totalTasks = PAPERS.reduce((acc, p) => acc + p.tasks.length, 0);
+      const visiblePapers = getVisiblePapers();
+      const visibleRoadmaps = getVisibleRoadmaps();
+      const totalTasks = visiblePapers.reduce((acc, p) => acc + p.tasks.length, 0);
       const solved = state.completedTasks.length;
 
       return `
         <div class="space-y-10">
+          ${isCollegeStudent() ? `
+            <div class="pc-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs border-accent">
+              <div class="flex items-center gap-2">
+                <i data-lucide="building-2" class="w-4 h-4 text-accent"></i>
+                <span><strong>${escapeHtml(state.authUser.college_name || 'College')} Curriculum Active:</strong> Showing ${visiblePapers.length} approved paper(s) &amp; ${visibleRoadmaps.length} approved roadmap track(s) curated by your College Admin.</span>
+              </div>
+              <button type="button" data-nav="papers" class="text-accent font-bold hover:underline">View Approved Papers →</button>
+            </div>
+          ` : ''}
           <!-- HERO SECTION -->
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center pt-2">
             <div class="lg:col-span-7 space-y-5">
@@ -7273,7 +7419,8 @@ Return ONLY valid JSON with this exact schema:
       const tiers = ['All', 'free', 'plus', 'pro'];
       const q = state.paperSearch.trim().toLowerCase();
 
-      const filtered = PAPERS.filter(p => {
+      const visiblePapers = getVisiblePapers();
+      const filtered = visiblePapers.filter(p => {
         const catOk = state.paperFilter === 'All' || p.category === state.paperFilter;
         const tierOk = state.paperTierFilter === 'All' || p.tier === state.paperTierFilter;
         const searchOk = !q || p.title.toLowerCase().includes(q) || p.authors.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
@@ -7375,7 +7522,11 @@ Return ONLY valid JSON with this exact schema:
     }
 
     function renderWorkspaceView() {
-      const paper = PAPERS.find(p => p.id === state.activePaperId) || PAPERS[0];
+      const visiblePapers = getVisiblePapers();
+      if (isCollegeStudent() && (!visiblePapers.length || !visiblePapers.some(p => p.id === state.activePaperId))) {
+        return renderCollegeDisabledCard('This Paper');
+      }
+      const paper = visiblePapers.find(p => p.id === state.activePaperId) || visiblePapers[0] || PAPERS[0];
       const taskIdx = Math.min(state.activeTaskIdx, paper.tasks.length - 1);
       const task = paper.tasks[taskIdx];
       const draftCode = state.codeDrafts[task.id] !== undefined ? state.codeDrafts[task.id] : task.starter;
@@ -7549,9 +7700,14 @@ Return ONLY valid JSON with this exact schema:
     }
 
     function renderRoadmapsView() {
-      const track = ROADMAPS.find(r => r.id === state.activeRoadmap) || ROADMAPS[0];
+      const visibleRoadmaps = getVisibleRoadmaps();
+      const visiblePapers = getVisiblePapers();
+      if (isCollegeStudent() && visibleRoadmaps.length === 0) {
+        return renderCollegeDisabledCard('Roadmap Tracks');
+      }
+      const track = visibleRoadmaps.find(r => r.id === state.activeRoadmap) || visibleRoadmaps[0] || ROADMAPS[0];
       const unlocked = hasAccess(track.tier);
-      const trackPapers = track.steps.map(s => ({ step: s, paper: PAPERS.find(pp => pp.id === s.paperId) })).filter(x => x.paper);
+      const trackPapers = track.steps.map(s => ({ step: s, paper: visiblePapers.find(pp => pp.id === s.paperId) })).filter(x => x.paper);
       const totalTrackTasks = trackPapers.reduce((acc, x) => acc + (x.paper.tasks ? x.paper.tasks.length : 0), 0);
       const completedTrackTasks = trackPapers.reduce((acc, x) => acc + (x.paper.tasks || []).filter(t => state.completedTasks.includes(t.id)).length, 0);
       const pct = totalTrackTasks > 0 ? Math.round((completedTrackTasks / totalTrackTasks) * 100) : 0;
@@ -8111,6 +8267,7 @@ Return ONLY valid JSON with this exact schema:
     }
 
     function renderInterviewView() {
+      if (!isFeatureApproved('interview')) return renderCollegeDisabledCard('Test & Interview');
       const mins = String(Math.floor(state.testSecondsLeft / 60)).padStart(2, '0');
       const secs = String(state.testSecondsLeft % 60).padStart(2, '0');
       const qs = state.testQuestions;
@@ -8346,6 +8503,7 @@ Return ONLY valid JSON with this exact schema:
     }
 
     function renderJobsView() {
+      if (!isFeatureApproved('jobs')) return renderCollegeDisabledCard('Jobs & Cold Mail');
       const plusAccess = hasAccess('plus');
       const proAccess = hasAccess('pro');
       const jobTypes = ['All', 'MLE Jobs', 'General Internships', 'Research Internships'];
@@ -8514,6 +8672,7 @@ Return ONLY valid JSON with this exact schema:
     }
 
     function renderLeaderboardView() {
+      if (!isFeatureApproved('leaderboard')) return renderCollegeDisabledCard('Leaderboard');
       const userXp = getUserXp();
       const userSolved = state.completedTasks.length;
       const rows = (state.leaderboardRows || []).map(r => ({
@@ -8752,8 +8911,10 @@ Return ONLY valid JSON with this exact schema:
       const trackHistory = state.trackHistory || {};
       const activityLog = state.activityLog || [];
 
-      const trackCards = ROADMAPS.map(rm => {
-        const trackPapers = PAPERS.filter(p => p.track === rm.id);
+      const profRoadmaps = getVisibleRoadmaps();
+      const profPapers = getVisiblePapers();
+      const trackCards = profRoadmaps.map(rm => {
+        const trackPapers = profPapers.filter(p => p.track === rm.id);
         const totalTasks = trackPapers.reduce((acc, p) => acc + p.tasks.length, 0);
         const solvedTasks = trackPapers.reduce((acc, p) => acc + p.tasks.filter(t => solvedSet.has(t.id)).length, 0);
         const pct = totalTasks ? Math.round((solvedTasks / totalTasks) * 100) : 0;
@@ -9031,6 +9192,92 @@ Return ONLY valid JSON with this exact schema:
       `;
     }
 
+    function renderCollegeApprovalsSection() {
+      const draft = state.collegeApprovalsDraft || { approved_papers: [], approved_roadmaps: [], approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true } };
+      const pSet = new Set(draft.approved_papers || []);
+      const rmSet = new Set(draft.approved_roadmaps || []);
+      const feats = draft.approved_features || { interview: true, jobs: true, leaderboard: true, qbank: true };
+      const pSearch = (state.collegeApprovalsSearch || '').trim().toLowerCase();
+      const filteredPapers = PAPERS.filter(p => !pSearch || (`${p.title} ${p.track} ${p.category} ${p.tier}`).toLowerCase().includes(pSearch));
+
+      return `
+        <div class="space-y-5">
+          <div class="pc-card p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display font-bold text-lg text-primary">Student Visibility &amp; Content Approvals</h2>
+              <p class="text-xs text-secondary">Students in this college will see <strong>ONLY</strong> the papers, roadmap tracks, college question banks, and modules you approve below.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="apprApproveAllBtn" class="pc-btn-secondary px-3 py-1.5 text-xs">Approve All</button>
+              <button type="button" id="apprApproveFreeBtn" class="pc-btn-secondary px-3 py-1.5 text-xs">Free Only</button>
+              <button type="button" id="apprClearAllBtn" class="pc-btn-secondary px-3 py-1.5 text-xs text-danger">Clear All</button>
+              <button type="button" id="apprSaveBtn" class="pc-btn-primary px-4 py-1.5 text-xs font-bold">Save Approvals →</button>
+            </div>
+          </div>
+
+          <div class="pc-card p-5 space-y-3">
+            <div class="text-xs font-mono-ui uppercase text-muted font-bold">Approved Platform Modules</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              ${[
+                ['qbank', 'Question Bank & MCQs'],
+                ['interview', 'Test & Interview'],
+                ['jobs', 'Jobs & Cold Mail'],
+                ['leaderboard', 'College Leaderboard']
+              ].map(([k, lbl]) => `
+                <label class="flex items-center gap-2 p-3 pc-subtle cursor-pointer" style="border-radius:var(--radius-btn);">
+                  <input type="checkbox" data-appr-feat="${k}" ${feats[k] ? 'checked' : ''} class="accent-current" />
+                  <span class="font-semibold text-primary">${lbl}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="pc-card p-5 space-y-3">
+            <div class="text-xs font-mono-ui uppercase text-muted font-bold">Approved Roadmap Tracks (${rmSet.size} / ${ROADMAPS.length})</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              ${ROADMAPS.map(rm => {
+                const trackPaperIds = PAPERS.filter(p => p.track === rm.id).map(p => p.id);
+                const approvedInTrack = trackPaperIds.filter(id => pSet.has(id)).length;
+                return `
+                  <div class="p-3 pc-subtle space-y-2" style="border-radius:var(--radius-btn);">
+                    <label class="flex items-center justify-between gap-2 cursor-pointer">
+                      <span class="flex items-center gap-2 font-bold text-primary">
+                        <input type="checkbox" data-appr-roadmap="${escapeHtml(rm.id)}" ${rmSet.has(rm.id) ? 'checked' : ''} />
+                        ${escapeHtml(rm.id)}
+                      </span>
+                      <span class="text-[10px] font-mono-ui uppercase text-muted">${escapeHtml(rm.tier)}</span>
+                    </label>
+                    <div class="flex items-center justify-between text-[11px] text-muted">
+                      <span>${approvedInTrack}/${trackPaperIds.length} papers</span>
+                      <button type="button" data-appr-track-papers="${escapeHtml(rm.id)}" class="text-accent font-bold hover:underline">+ All Papers</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="pc-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-mono-ui uppercase text-muted font-bold">Approved Papers &amp; Modules (${pSet.size} / ${PAPERS.length})</div>
+              <input type="text" id="apprPaperSearchInput" value="${escapeHtml(state.collegeApprovalsSearch || '')}" placeholder="Filter papers by title, track, tier..." class="pc-input px-3 py-1.5 text-xs w-full sm:w-64" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-96 overflow-y-auto pr-1 text-xs">
+              ${filteredPapers.map(p => `
+                <label class="flex items-start gap-2 p-2.5 pc-subtle cursor-pointer" style="border-radius:var(--radius-btn);">
+                  <input type="checkbox" data-appr-paper="${escapeHtml(p.id)}" ${pSet.has(p.id) ? 'checked' : ''} class="mt-0.5" />
+                  <div class="min-w-0">
+                    <div class="font-semibold text-primary truncate">${escapeHtml(p.title)}</div>
+                    <div class="text-[10px] font-mono-ui text-muted">${escapeHtml(p.track)} · ${escapeHtml(p.tier.toUpperCase())} · ${p.tasks.length} tasks</div>
+                  </div>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderCollegeView() {
       const isMain = state.authUser && state.authUser.role === 'admin';
       const isCol = state.authUser && state.authUser.role === 'college_admin';
@@ -9089,6 +9336,9 @@ Return ONLY valid JSON with this exact schema:
               </button>
               <button type="button" data-college-tab="global" class="pc-pill px-4 py-2 text-xs font-bold ${state.collegeTab === 'global' ? 'pc-pill-active' : 'text-secondary'}">
                 Global Question Bank &amp; Add-Ons
+              </button>
+              <button type="button" data-college-tab="approvals" class="pc-pill px-4 py-2 text-xs font-bold ${state.collegeTab === 'approvals' ? 'pc-pill-active' : 'text-secondary'}">
+                Content Approvals (${(state.collegeApprovalsDraft.approved_papers || []).length} Papers · ${(state.collegeApprovalsDraft.approved_roadmaps || []).length} Tracks)
               </button>
             </div>
 
@@ -9268,14 +9518,24 @@ Return ONLY valid JSON with this exact schema:
                   `}
                 </div>
               </div>
-            ` : renderQuestionBankManagerSection('college', activeBankId)}
+            ` : state.collegeTab === 'approvals' ? renderCollegeApprovalsSection() : renderQuestionBankManagerSection('college', activeBankId)}
           `}
         </div>
       `;
     }
 
     function renderQuestionBankView() {
-      const allQs = (state.globalQuestions && state.globalQuestions.length) ? state.globalQuestions : buildLocalGlobalQuestionBank();
+      if (!isFeatureApproved('qbank')) return renderCollegeDisabledCard('Question Bank');
+      let allQs = (state.globalQuestions && state.globalQuestions.length) ? state.globalQuestions : buildLocalGlobalQuestionBank();
+      if (isCollegeStudent()) {
+        // College students strictly see ONLY questions in their college's published Question Banks
+        const seen = new Set();
+        const colQs = [];
+        (state.collegeBanks || []).forEach(b => (b.entries || []).forEach(ent => {
+          if (!seen.has(ent.uid)) { seen.add(ent.uid); colQs.push(ent); }
+        }));
+        allQs = colQs;
+      }
       const tracks = ['ALL', ...Array.from(new Set(allQs.map(q => q.track || 'Fundamentals')))];
       const qSearch = (state.qbankSearch || '').trim().toLowerCase();
       const filtered = allQs.filter(q => {
@@ -10246,15 +10506,9 @@ Return ONLY valid JSON with this exact schema:
           state.authLoading = true;
           render();
           try {
-            const online = await detectBackendApi();
-            if (online) {
-              const res = await fetch('/api/auth/student/register', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username, email, password })
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.detail || 'Registration failed');
+            const authRes = await postAuthEndpoint('/api/auth/student/register', { username, email, password });
+            if (!authRes.fallback) {
+              const data = authRes.data;
               state.authToken = data.access_token;
               applyUserProfileToState(data.user, true);
               saveState();
@@ -10311,15 +10565,9 @@ Return ONLY valid JSON with this exact schema:
           state.authLoading = true;
           render();
           try {
-            const online = await detectBackendApi();
-            if (online) {
-              const res = await fetch('/api/auth/student/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ identifier, email: identLower, password })
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.detail || 'Invalid email/username or password');
+            const authRes = await postAuthEndpoint('/api/auth/student/login', { identifier, email: identLower, password });
+            if (!authRes.fallback) {
+              const data = authRes.data;
               state.authToken = data.access_token;
               applyUserProfileToState(data.user, true);
               saveState();
@@ -10365,15 +10613,9 @@ Return ONLY valid JSON with this exact schema:
           state.authLoading = true;
           render();
           try {
-            const online = await detectBackendApi();
-            if (online) {
-              const res = await fetch('/api/auth/admin/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ identifier, email: identLower, password })
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.detail || 'Invalid admin credentials');
+            const authRes = await postAuthEndpoint('/api/auth/admin/login', { identifier, email: identLower, password });
+            if (!authRes.fallback) {
+              const data = authRes.data;
               state.authToken = data.access_token;
               applyUserProfileToState(data.user, false);
               state.tier = 'pro';
@@ -10475,15 +10717,9 @@ Return ONLY valid JSON with this exact schema:
           state.authLoading = true;
           render();
           try {
-            const online = await detectBackendApi();
-            if (online) {
-              const res = await fetch('/api/auth/college-admin/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ identifier, email: identLower, password })
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.detail || 'Invalid college admin credentials');
+            const authRes = await postAuthEndpoint('/api/auth/college-admin/login', { identifier, email: identLower, password });
+            if (!authRes.fallback) {
+              const data = authRes.data;
               state.authToken = data.access_token;
               applyUserProfileToState(data.user, false);
               state.tier = 'pro';
@@ -10971,6 +11207,111 @@ Return ONLY valid JSON with this exact schema:
           showToast('Deleted custom question', 'info');
           refreshGlobalQuestionBank();
         });
+      });
+
+      // College Content Approvals Events
+      const apprSearch = document.getElementById('apprPaperSearchInput');
+      if (apprSearch) apprSearch.addEventListener('input', (e) => { state.collegeApprovalsSearch = e.target.value; render(); });
+
+      document.querySelectorAll('[data-appr-feat]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const k = cb.getAttribute('data-appr-feat');
+          state.collegeApprovalsDraft.approved_features[k] = Boolean(e.target.checked);
+        });
+      });
+
+      document.querySelectorAll('[data-appr-roadmap]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const id = cb.getAttribute('data-appr-roadmap');
+          const set = new Set(state.collegeApprovalsDraft.approved_roadmaps || []);
+          if (e.target.checked) set.add(id); else set.delete(id);
+          state.collegeApprovalsDraft.approved_roadmaps = Array.from(set);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-appr-paper]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const id = cb.getAttribute('data-appr-paper');
+          const set = new Set(state.collegeApprovalsDraft.approved_papers || []);
+          if (e.target.checked) set.add(id); else set.delete(id);
+          state.collegeApprovalsDraft.approved_papers = Array.from(set);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-appr-track-papers]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tid = btn.getAttribute('data-appr-track-papers');
+          const rmSet = new Set(state.collegeApprovalsDraft.approved_roadmaps || []);
+          rmSet.add(tid);
+          const pSet = new Set(state.collegeApprovalsDraft.approved_papers || []);
+          PAPERS.filter(p => p.track === tid).forEach(p => pSet.add(p.id));
+          state.collegeApprovalsDraft.approved_roadmaps = Array.from(rmSet);
+          state.collegeApprovalsDraft.approved_papers = Array.from(pSet);
+          render();
+        });
+      });
+
+      const apprAllBtn = document.getElementById('apprApproveAllBtn');
+      if (apprAllBtn) apprAllBtn.addEventListener('click', () => {
+        state.collegeApprovalsDraft = {
+          approved_papers: PAPERS.map(p => p.id),
+          approved_roadmaps: ROADMAPS.map(r => r.id),
+          approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true }
+        };
+        render();
+      });
+
+      const apprFreeBtn = document.getElementById('apprApproveFreeBtn');
+      if (apprFreeBtn) apprFreeBtn.addEventListener('click', () => {
+        state.collegeApprovalsDraft = {
+          approved_papers: PAPERS.filter(p => p.tier === 'free').map(p => p.id),
+          approved_roadmaps: ROADMAPS.filter(r => r.tier === 'free').map(r => r.id),
+          approved_features: { interview: true, jobs: true, leaderboard: true, qbank: true }
+        };
+        render();
+      });
+
+      const apprClearBtn = document.getElementById('apprClearAllBtn');
+      if (apprClearBtn) apprClearBtn.addEventListener('click', () => {
+        state.collegeApprovalsDraft = {
+          approved_papers: [],
+          approved_roadmaps: [],
+          approved_features: { interview: false, jobs: false, leaderboard: false, qbank: true }
+        };
+        render();
+      });
+
+      const apprSaveBtn = document.getElementById('apprSaveBtn');
+      if (apprSaveBtn) apprSaveBtn.addEventListener('click', async () => {
+        const cid = state.authUser.role === 'college_admin' ? state.authUser.college_id : state.selectedCollegeId;
+        const payload = {
+          college_id: cid,
+          approved_papers: state.collegeApprovalsDraft.approved_papers || [],
+          approved_roadmaps: state.collegeApprovalsDraft.approved_roadmaps || [],
+          approved_features: state.collegeApprovalsDraft.approved_features || { interview: true, jobs: true, leaderboard: true, qbank: true }
+        };
+        if ((await detectBackendApi()) && state.authToken && !state.authToken.startsWith('local-')) {
+          const res = await fetch('/api/college/approvals', {
+            method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(data.detail || 'Failed to save approvals', 'error'); return; }
+        } else {
+          const cols = loadLocalColleges();
+          const f = cols.find(c => String(c.id) === String(cid));
+          if (f) {
+            f.approvals = {
+              approved_papers: payload.approved_papers,
+              approved_roadmaps: payload.approved_roadmaps,
+              approved_features: payload.approved_features
+            };
+            saveLocalColleges(cols);
+          }
+        }
+        showToast(`Saved approvals: ${payload.approved_papers.length} papers & ${payload.approved_roadmaps.length} tracks!`, 'success');
+        refreshCollegeApprovals();
       });
 
       document.querySelectorAll('[data-mcq-pick]').forEach(btn => {

@@ -1,13 +1,13 @@
 import glob, json, os
-from sqlalchemy import inspect, text
+from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session
 from .database import Base, engine, SessionLocal
 from .models import Paper, Problem, User
 from .auth import hash_password
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
-DEFAULT_ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@papercode.in")
-DEFAULT_ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "Admin@123")
+DEFAULT_ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@papercode.in").strip().lower()
+DEFAULT_ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "Admin@123").strip()
 
 
 def _ensure_schema_upgrades():
@@ -23,10 +23,26 @@ def _ensure_schema_upgrades():
         stmts.append("ALTER TABLE users ADD COLUMN roll_no VARCHAR(64) NOT NULL DEFAULT ''")
     if "is_active" not in existing_cols:
         stmts.append("ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE")
-    if stmts:
-        with engine.begin() as conn:
-            for sql in stmts:
-                conn.execute(text(sql))
+    with engine.begin() as conn:
+        for sql in stmts:
+            conn.execute(text(sql))
+        # Ensure legacy rows never have NULL is_active or roll_no
+        conn.execute(text("UPDATE users SET is_active = TRUE WHERE is_active IS NULL"))
+        conn.execute(text("UPDATE users SET roll_no = '' WHERE roll_no IS NULL"))
+
+    if "colleges" in insp.get_table_names():
+        col_cols = {c["name"] for c in insp.get_columns("colleges")}
+        c_stmts = []
+        if "approved_papers_json" not in col_cols:
+            c_stmts.append("ALTER TABLE colleges ADD COLUMN approved_papers_json TEXT NOT NULL DEFAULT '[]'")
+        if "approved_roadmaps_json" not in col_cols:
+            c_stmts.append("ALTER TABLE colleges ADD COLUMN approved_roadmaps_json TEXT NOT NULL DEFAULT '[]'")
+        if "approved_features_json" not in col_cols:
+            c_stmts.append("""ALTER TABLE colleges ADD COLUMN approved_features_json TEXT NOT NULL DEFAULT '{"interview":true,"jobs":true,"leaderboard":true,"qbank":true}'""")
+        if c_stmts:
+            with engine.begin() as conn:
+                for sql in c_stmts:
+                    conn.execute(text(sql))
 
 
 def seed_database(db: Session | None = None):
@@ -77,9 +93,20 @@ def seed_database(db: Session | None = None):
                         unit_tests=pr["unit_tests"],
                     ))
 
-        # Seed ONLY the administrator account (zero mock students)
-        admin = db.query(User).filter(User.email == DEFAULT_ADMIN_EMAIL).first()
-        if not admin:
+        # Upsert & ALWAYS sync the Main Admin account with ADMIN_EMAIL / ADMIN_PASSWORD env vars
+        admin = (
+            db.query(User)
+            .filter((User.role == "admin") | (func.lower(User.username) == "admin") | (func.lower(User.email) == DEFAULT_ADMIN_EMAIL))
+            .first()
+        )
+        if admin:
+            admin.username = admin.username or "admin"
+            admin.email = DEFAULT_ADMIN_EMAIL
+            admin.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
+            admin.role = "admin"
+            admin.tier = "pro"
+            admin.is_active = True
+        else:
             db.add(User(
                 username="admin",
                 email=DEFAULT_ADMIN_EMAIL,
@@ -99,4 +126,4 @@ def seed_database(db: Session | None = None):
 
 if __name__ == "__main__":
     seed_database()
-    print("Database seeded from static data/papers/*.json (admin only, zero mock students).")
+    print("Database seeded from static data/papers/*.json (admin synced, zero mock students).")
