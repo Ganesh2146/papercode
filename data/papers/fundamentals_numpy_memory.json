@@ -1,0 +1,69 @@
+{
+  "slug": "fundamentals_numpy_memory",
+  "title": "NumPy 07: Memory & Performance",
+  "authors": "PaperCode NumPy Track",
+  "year": 2025,
+  "category": "NumPy",
+  "track": "NumPy",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized ndarray ops (O(1) Python loop overhead)",
+  "abstract": "Views vs copies, C-contiguity, strides, sliding windows, and in-place ops.",
+  "problems": [
+    {
+      "problem_id": "m01_shares_memory_check",
+      "order_index": 1,
+      "title": "View vs Copy Detection",
+      "description": "Return True if arrays a and b share underlying memory buffer.",
+      "expected_shape": "bool",
+      "hint": "np.shares_memory(a, b).",
+      "starter_code": "import numpy as np\n\ndef is_view_pair(a, b):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef is_view_pair(a, b):\n    return bool(np.shares_memory(a, b))\n",
+      "unit_tests": "a = np.arange(10)\nassert is_view_pair(a, a[::2]) and not is_view_pair(a, a.copy())\n"
+    },
+    {
+      "problem_id": "m02_make_contiguous",
+      "order_index": 2,
+      "title": "Ensure C-Contiguous Layout",
+      "description": "Convert transposed array into a C-contiguous copy if needed.",
+      "expected_shape": "x.shape",
+      "hint": "np.ascontiguousarray(x).",
+      "starter_code": "import numpy as np\n\ndef ensure_contiguous(x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef ensure_contiguous(x):\n    return np.ascontiguousarray(x)\n",
+      "unit_tests": "t = np.zeros((3, 4)).T\nc = ensure_contiguous(t)\nassert not t.flags['C_CONTIGUOUS'] and c.flags['C_CONTIGUOUS']\n"
+    },
+    {
+      "problem_id": "m03_sliding_window_1d",
+      "order_index": 3,
+      "title": "Zero-Copy 1D Sliding Window",
+      "description": "Create sliding windows of length w over 1D array using np.lib.stride_tricks.sliding_window_view.",
+      "expected_shape": "(N-w+1, w)",
+      "hint": "np.lib.stride_tricks.sliding_window_view(x, w).",
+      "starter_code": "import numpy as np\n\ndef windows_1d(x, w):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef windows_1d(x, w):\n    return np.lib.stride_tricks.sliding_window_view(np.asarray(x), w)\n",
+      "unit_tests": "w = windows_1d([1, 2, 3, 4], 2)\nassert w.shape == (3, 2) and list(w[1]) == [2, 3]\n"
+    },
+    {
+      "problem_id": "m04_inplace_scale",
+      "order_index": 4,
+      "title": "Zero-Allocation In-Place Scaling",
+      "description": "Scale array x in place by alpha using *= and return x (same object).",
+      "expected_shape": "x.shape",
+      "hint": "x *= alpha; return x.",
+      "starter_code": "import numpy as np\n\ndef scale_inplace(x, alpha):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef scale_inplace(x, alpha):\n    x *= alpha\n    return x\n",
+      "unit_tests": "a = np.array([1.0, 2.0])\nb = scale_inplace(a, 3.0)\nassert a is b and a[1] == 6.0\n"
+    },
+    {
+      "problem_id": "m05_quantize_mem_bytes",
+      "order_index": 5,
+      "title": "Float64 vs Float16 Memory Footprint",
+      "description": "Return bytes saved by casting array x from float64 to float16.",
+      "expected_shape": "int bytes",
+      "hint": "x.astype(np.float64).nbytes - x.astype(np.float16).nbytes.",
+      "starter_code": "import numpy as np\n\ndef fp16_bytes_saved(x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef fp16_bytes_saved(x):\n    return int(x.astype(np.float64).nbytes - x.astype(np.float16).nbytes)\n",
+      "unit_tests": "assert fp16_bytes_saved(np.zeros(100)) == 600\n"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "slug": "random_forest",
+  "title": "Random Forests",
+  "authors": "Leo Breiman",
+  "year": 2001,
+  "category": "Classical ML",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "Gini(D) = 1 - sum_k p_k^2,  y_hat = mode({h_t(x)}_{t=1}^T)",
+  "abstract": "Combines bootstrap aggregating (bagging) with random feature subsets at each decision tree split to reduce variance while preserving low bias.",
+  "problems": [
+    {
+      "problem_id": "m01_gini_impurity",
+      "order_index": 1,
+      "title": "Gini Impurity Criterion",
+      "description": "Compute Gini impurity 1 - sum(p_k^2) for a 1D array of discrete class labels.",
+      "expected_shape": "scalar float in [0, 1)",
+      "hint": "Count unique class frequencies, divide by len(y), return 1 - sum(p^2).",
+      "starter_code": "import numpy as np\n\ndef gini_impurity(y):\n    # TODO: return scalar Gini impurity\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef gini_impurity(y):\n    if len(y) == 0:\n        return 0.0\n    _, counts = np.unique(y, return_counts=True)\n    p = counts / float(len(y))\n    return float(1.0 - np.sum(p ** 2))\n",
+      "unit_tests": "assert abs(gini_impurity([1, 1, 1]) - 0.0) < 1e-6\nassert abs(gini_impurity([0, 1, 0, 1]) - 0.5) < 1e-6\n"
+    },
+    {
+      "problem_id": "m02_best_split_feature_subset",
+      "order_index": 2,
+      "title": "Best Threshold Split Over Feature Subset",
+      "description": "Find the (feature_idx, threshold) among candidate feature_indices that maximizes weighted Gini impurity reduction.",
+      "expected_shape": "(best_feat, best_thresh, best_gain)",
+      "hint": "For each feat in feature_indices and unique values t, split X[:, feat] <= t and compute parent_gini - weighted_child_gini.",
+      "starter_code": "import numpy as np\n\ndef find_best_split(X, y, feature_indices):\n    # TODO: return (best_feat, best_thresh, best_gain)\n    return None, None, 0.0\n",
+      "solution_code": "import numpy as np\n\ndef _gini(y):\n    if len(y) == 0: return 0.0\n    _, c = np.unique(y, return_counts=True)\n    p = c / float(len(y))\n    return float(1.0 - np.sum(p ** 2))\n\ndef find_best_split(X, y, feature_indices):\n    parent = _gini(y)\n    n = len(y)\n    best = (None, None, -1.0)\n    for f in feature_indices:\n        for t in np.unique(X[:, f]):\n            left = y[X[:, f] <= t]\n            right = y[X[:, f] > t]\n            if len(left) == 0 or len(right) == 0: continue\n            gain = parent - (len(left)/n)*_gini(left) - (len(right)/n)*_gini(right)\n            if gain > best[2]:\n                best = (int(f), float(t), float(gain))\n    return best\n",
+      "unit_tests": "X = np.array([[1.0, 5.0], [2.0, 5.0], [10.0, 5.0], [11.0, 5.0]])\ny = np.array([0, 0, 1, 1])\nf, t, g = find_best_split(X, y, [0, 1])\nassert f == 0 and abs(t - 2.0) < 1e-5 and abs(g - 0.5) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_bootstrap_sample",
+      "order_index": 3,
+      "title": "Bootstrap Resampling with Out-of-Bag Indices",
+      "description": "Draw N indices with replacement using rng and return (in_bag_indices, oob_indices).",
+      "expected_shape": "(array(N,), array(M,))",
+      "hint": "in_bag = rng.randint(0, n, size=n); oob = sorted set difference of range(n) and in_bag.",
+      "starter_code": "import numpy as np\n\ndef bootstrap_indices(n, seed=42):\n    # TODO: return (in_bag, oob) numpy index arrays\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef bootstrap_indices(n, seed=42):\n    rng = np.random.RandomState(seed)\n    in_bag = rng.randint(0, n, size=n)\n    oob = np.setdiff1d(np.arange(n), in_bag)\n    return in_bag, oob\n",
+      "unit_tests": "ib, oob = bootstrap_indices(100, seed=0)\nassert ib is not None and len(ib) == 100 and len(oob) > 20 and len(np.intersect1d(ib, oob)) == 0\n"
+    },
+    {
+      "problem_id": "m04_majority_vote_ensemble",
+      "order_index": 4,
+      "title": "Ensemble Majority Voting",
+      "description": "Aggregate predictions from T trees of shape (T, N) into final class predictions (N,) via majority vote.",
+      "expected_shape": "(N,)",
+      "hint": "For each sample column i, pick the most frequent label.",
+      "starter_code": "import numpy as np\n\ndef majority_vote(tree_preds):\n    # tree_preds: (T, N) int array\n    # TODO: return (N,) majority class predictions\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef majority_vote(tree_preds):\n    tp = np.asarray(tree_preds)\n    out = []\n    for j in range(tp.shape[1]):\n        vals, counts = np.unique(tp[:, j], return_counts=True)\n        out.append(int(vals[np.argmax(counts)]))\n    return np.array(out)\n",
+      "unit_tests": "preds = majority_vote([[0, 1, 2], [0, 2, 2], [1, 1, 0]])\nassert list(preds) == [0, 1, 2]\n"
+    },
+    {
+      "problem_id": "m05_oob_accuracy",
+      "order_index": 5,
+      "title": "Out-of-Bag (OOB) Accuracy Estimation",
+      "description": "Compute OOB classification accuracy from a list of per-sample OOB vote lists and true labels y.",
+      "expected_shape": "scalar float in [0, 1]",
+      "hint": "For each sample i with non-empty oob_votes[i], take majority vote and compare with y[i].",
+      "starter_code": "from collections import Counter\n\ndef oob_accuracy(oob_votes, y):\n    # oob_votes: list of lists of predicted labels for each sample\n    # TODO: return OOB accuracy over samples with >=1 vote\n    return None\n",
+      "solution_code": "from collections import Counter\n\ndef oob_accuracy(oob_votes, y):\n    correct, total = 0, 0\n    for votes, label in zip(oob_votes, y):\n        if not votes: continue\n        pred = Counter(votes).most_common(1)[0][0]\n        correct += int(pred == label)\n        total += 1\n    return correct / float(total) if total > 0 else 0.0\n",
+      "unit_tests": "acc = oob_accuracy([[1, 1, 0], [0, 0], [], [1, 0, 0]], [1, 0, 1, 1])\nassert abs(acc - (2.0 / 3.0)) < 1e-5\n"
+    }
+  ]
+}

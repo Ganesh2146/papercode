@@ -1,0 +1,69 @@
+{
+  "slug": "flash_attention",
+  "title": "FlashAttention: IO-Aware Exact Attention",
+  "authors": "Dao et al.",
+  "year": 2022,
+  "category": "Embedded AI",
+  "track": "Embedded AI",
+  "tier": "plus",
+  "difficulty": "Hard",
+  "equation": "m_new = max(m_old, m_block),  l_new = e^(m_old - m_new) l_old + l_block",
+  "abstract": "Computes exact attention in O(N) HBM memory instead of O(N^2) using SRAM tiling and online softmax rescaling.",
+  "problems": [
+    {
+      "problem_id": "m01_safe_softmax",
+      "order_index": 1,
+      "title": "Numerically Stable Safe Softmax",
+      "description": "Subtract row-wise maximum before exp to prevent float32/float16 overflow.",
+      "expected_shape": "Same as x",
+      "hint": "m, _ = x.max(dim=-1, keepdim=True); e = torch.exp(x - m); return e / e.sum(dim=-1, keepdim=True).",
+      "starter_code": "import torch\n\ndef safe_softmax(x):\n    return x\n",
+      "solution_code": "import torch\n\ndef safe_softmax(x):\n    m, _ = x.max(dim=-1, keepdim=True)\n    e = torch.exp(x - m)\n    return e / e.sum(dim=-1, keepdim=True)\n",
+      "unit_tests": "x = torch.tensor([[1000.0, 1001.0, 999.0]])\nout = safe_softmax(x)\nassert not torch.isnan(out).any() and torch.allclose(out.sum(dim=-1), torch.ones(1))\n"
+    },
+    {
+      "problem_id": "m02_online_softmax_stats",
+      "order_index": 2,
+      "title": "Online Softmax Running Max & Denominator",
+      "description": "Given two score blocks s1 and s2, merge their (m1, l1) and (m2, l2) stats into exact global (m_new, l_new).",
+      "expected_shape": "(m_new, l_new)",
+      "hint": "m_new = max(m1, m2); l_new = exp(m1 - m_new)*l1 + exp(m2 - m_new)*l2.",
+      "starter_code": "import math\n\ndef merge_online_stats(m1, l1, m2, l2):\n    return m1, l1\n",
+      "solution_code": "import math\n\ndef merge_online_stats(m1, l1, m2, l2):\n    m_new = max(m1, m2)\n    l_new = math.exp(m1 - m_new) * l1 + math.exp(m2 - m_new) * l2\n    return m_new, l_new\n",
+      "unit_tests": "m, l = merge_online_stats(2.0, 3.0, 3.0, 1.5)\nassert abs(m - 3.0) < 1e-6 and abs(l - (math.exp(-1.0)*3.0 + 1.5)) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_block_score_tile",
+      "order_index": 3,
+      "title": "Tiled Q_i K_j^T Block Score",
+      "description": "Compute scaled attention scores for a single query tile Q_i (B_r, D) and key tile K_j (B_c, D).",
+      "expected_shape": "(B_r, B_c)",
+      "hint": "return (Q_i @ K_j.T) / math.sqrt(Q_i.size(-1)).",
+      "starter_code": "import math\n\ndef tile_scores(Q_i, K_j):\n    return None\n",
+      "solution_code": "import math\n\ndef tile_scores(Q_i, K_j):\n    return (Q_i @ K_j.T) / math.sqrt(Q_i.size(-1))\n",
+      "unit_tests": "s = tile_scores(torch.randn(4, 16), torch.randn(8, 16))\nassert s is not None and s.shape == (4, 8)\n"
+    },
+    {
+      "problem_id": "m04_tiled_attention_exact",
+      "order_index": 4,
+      "title": "2-Block Tiled Exact Attention",
+      "description": "Compute exact attention over two key/value blocks (K1,V1) and (K2,V2) without materializing the full score matrix.",
+      "expected_shape": "(T, D)",
+      "hint": "Compute block maxes m1, m2, global m_new, rescale exp(s1 - m_new) @ V1 + exp(s2 - m_new) @ V2 and divide by l1+l2.",
+      "starter_code": "import math\nimport torch\n\ndef two_block_flash_attn(Q, K1, V1, K2, V2):\n    return Q\n",
+      "solution_code": "import math\nimport torch\n\ndef two_block_flash_attn(Q, K1, V1, K2, V2):\n    scale = math.sqrt(Q.size(-1))\n    s1, s2 = (Q @ K1.T) / scale, (Q @ K2.T) / scale\n    m1, _ = s1.max(dim=-1, keepdim=True)\n    m2, _ = s2.max(dim=-1, keepdim=True)\n    m = -torch.min(-m1, -m2)\n    p1, p2 = torch.exp(s1 - m), torch.exp(s2 - m)\n    denom = p1.sum(dim=-1, keepdim=True) + p2.sum(dim=-1, keepdim=True)\n    return (p1 @ V1 + p2 @ V2) / denom\n",
+      "unit_tests": "Q, K1, V1, K2, V2 = torch.randn(4, 8), torch.randn(6, 8), torch.randn(6, 8), torch.randn(6, 8), torch.randn(6, 8)\nout = two_block_flash_attn(Q, K1, V1, K2, V2)\nK, V = torch.cat([K1, K2], dim=0), torch.cat([V1, V2], dim=0)\nref = torch.nn.functional.softmax((Q @ K.T) / math.sqrt(8), dim=-1) @ V\nassert torch.allclose(out, ref, atol=1e-4)\n"
+    },
+    {
+      "problem_id": "m05_hbm_memory_savings",
+      "order_index": 5,
+      "title": "HBM Memory Savings Ratio",
+      "description": "Return (standard_n2_bytes, flash_n_bytes, savings_ratio) for sequence length N and head dim D in FP16 (2 bytes).",
+      "expected_shape": "(int, int, float)",
+      "hint": "std = N * N * 2; flash = N * D * 2; ratio = std / flash.",
+      "starter_code": "def flash_memory_ratio(N, D):\n    return 0, 0, 0.0\n",
+      "solution_code": "def flash_memory_ratio(N, D):\n    std_b = N * N * 2\n    flash_b = N * D * 2\n    return std_b, flash_b, std_b / float(flash_b)\n",
+      "unit_tests": "s, f, r = flash_memory_ratio(4096, 64)\nassert s == 33554432 and f == 524288 and abs(r - 64.0) < 1e-6\n"
+    }
+  ]
+}

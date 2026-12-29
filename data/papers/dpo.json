@@ -1,0 +1,69 @@
+{
+  "slug": "dpo",
+  "title": "Direct Preference Optimization (DPO)",
+  "authors": "Rafailov et al.",
+  "year": 2023,
+  "category": "RL",
+  "track": "Reinforcement Learning",
+  "tier": "pro",
+  "difficulty": "Medium",
+  "equation": "L_DPO = -E[log sigma(beta * (log pi/pi_ref(y_w) - log pi/pi_ref(y_l)))]",
+  "abstract": "Replaces complex RLHF reward modeling and PPO rollouts with a closed-form binary cross-entropy loss directly on preference pairs.",
+  "problems": [
+    {
+      "problem_id": "m01_seq_logprob",
+      "order_index": 1,
+      "title": "Masked Sequence Log-Probability Sum",
+      "description": "Sum per-token log-probabilities over response tokens where mask == 1.",
+      "expected_shape": "(B,)",
+      "hint": "return (token_logps * mask).sum(dim=-1).",
+      "starter_code": "def sequence_logprob(token_logps, mask):\n    return None\n",
+      "solution_code": "def sequence_logprob(token_logps, mask):\n    return (token_logps * mask).sum(dim=-1)\n",
+      "unit_tests": "out = sequence_logprob(torch.ones(2, 5) * -0.5, torch.tensor([[1,1,1,0,0],[1,1,0,0,0]]))\nassert torch.allclose(out, torch.tensor([-1.5, -1.0]))\n"
+    },
+    {
+      "problem_id": "m02_implicit_reward",
+      "order_index": 2,
+      "title": "Implicit Reward r_hat = beta * (log_pi - log_ref)",
+      "description": "Compute DPO implicit reward from policy and reference sequence log-probabilities.",
+      "expected_shape": "(B,)",
+      "hint": "return beta * (policy_logp - ref_logp).",
+      "starter_code": "def implicit_reward(policy_logp, ref_logp, beta=0.1):\n    return None\n",
+      "solution_code": "def implicit_reward(policy_logp, ref_logp, beta=0.1):\n    return beta * (policy_logp - ref_logp)\n",
+      "unit_tests": "r = implicit_reward(torch.tensor([-2.0]), torch.tensor([-4.0]), beta=0.5)\nassert abs(r.item() - 1.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_reward_margin",
+      "order_index": 3,
+      "title": "Chosen vs. Rejected Reward Margin",
+      "description": "Compute preference margin: beta * ((pi_w - ref_w) - (pi_l - ref_l)).",
+      "expected_shape": "(B,)",
+      "hint": "return beta * ((pi_w - ref_w) - (pi_l - ref_l)).",
+      "starter_code": "def dpo_margin(pi_w, ref_w, pi_l, ref_l, beta=0.1):\n    return None\n",
+      "solution_code": "def dpo_margin(pi_w, ref_w, pi_l, ref_l, beta=0.1):\n    return beta * ((pi_w - ref_w) - (pi_l - ref_l))\n",
+      "unit_tests": "m = dpo_margin(torch.tensor([-1.0]), torch.tensor([-2.0]), torch.tensor([-3.0]), torch.tensor([-2.0]), 0.5)\nassert abs(m.item() - 1.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_dpo_loss",
+      "order_index": 4,
+      "title": "DPO Log-Sigmoid Preference Loss",
+      "description": "Compute -log(sigmoid(margin)).mean() where sigmoid(z) = 1 / (1 + exp(-z)).",
+      "expected_shape": "Scalar",
+      "hint": "sig = 1.0 / (1.0 + torch.exp(-margin)); return -torch.log(sig.clamp(min=1e-7)).mean().",
+      "starter_code": "import torch\n\ndef dpo_loss(margin):\n    return None\n",
+      "solution_code": "import torch\n\ndef dpo_loss(margin):\n    sig = 1.0 / (1.0 + torch.exp(-margin))\n    return -torch.log(sig.clamp(min=1e-7)).mean()\n",
+      "unit_tests": "l0 = dpo_loss(torch.zeros(4))\nassert abs(l0.item() - math.log(2.0)) < 1e-4\nassert dpo_loss(torch.ones(4)*3.0).item() < l0.item()\n"
+    },
+    {
+      "problem_id": "m05_preference_accuracy",
+      "order_index": 5,
+      "title": "Chosen-over-Rejected Preference Accuracy",
+      "description": "Return fraction of pairs in batch where chosen implicit reward > rejected implicit reward.",
+      "expected_shape": "float in [0, 1]",
+      "hint": "Compare (r_chosen._data > r_rejected._data).mean() or count matches.",
+      "starter_code": "def preference_accuracy(r_chosen, r_rejected):\n    return 0.0\n",
+      "solution_code": "def preference_accuracy(r_chosen, r_rejected):\n    diff = r_chosen - r_rejected\n    wins = sum(1 for i in range(diff.size(0)) if float(diff[i]) > 0.0)\n    return wins / float(diff.size(0))\n",
+      "unit_tests": "acc = preference_accuracy(torch.tensor([2.0, 1.0, -1.0, 3.0]), torch.tensor([1.0, 0.5, 0.0, 1.0]))\nassert abs(acc - 0.75) < 1e-6\n"
+    }
+  ]
+}

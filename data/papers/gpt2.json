@@ -1,0 +1,69 @@
+{
+  "slug": "gpt2",
+  "title": "GPT-2: Autoregressive Language Model",
+  "authors": "Radford et al.",
+  "year": 2019,
+  "category": "Transformers",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "P(x) = prod_t P(x_t | x_<t)",
+  "abstract": "Decoder-only causal Transformer trained with next-token prediction, GELU activations, and temperature/top-k decoding.",
+  "problems": [
+    {
+      "problem_id": "m01_gelu_approx",
+      "order_index": 1,
+      "title": "Tanh-Approximated GELU Activation",
+      "description": "Implement GPT-2 GELU: 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3))).",
+      "expected_shape": "Same as x",
+      "hint": "Use tanh(u) = (exp(u) - exp(-u)) / (exp(u) + exp(-u)) with u = math.sqrt(2/math.pi) * (x + 0.044715 * (x ** 3)).",
+      "starter_code": "import math\nimport torch\n\ndef gelu(x):\n    return x\n",
+      "solution_code": "import math\nimport torch\n\ndef gelu(x):\n    u = math.sqrt(2.0 / math.pi) * (x + 0.044715 * (x ** 3))\n    th = (torch.exp(u) - torch.exp(-u)) / (torch.exp(u) + torch.exp(-u))\n    return 0.5 * x * (1.0 + th)\n",
+      "unit_tests": "x = torch.tensor([-2.0, 0.0, 2.0])\nout = gelu(x)\nassert abs(float(out[1])) < 1e-5 and float(out[2]) > 1.9 and float(out[0]) < 0.0\n"
+    },
+    {
+      "problem_id": "m02_causal_self_attn",
+      "order_index": 2,
+      "title": "Causal Self-Attention Layer",
+      "description": "Apply scaled dot-product attention with an automatic lower-triangular causal mask so future tokens are blocked.",
+      "expected_shape": "(B, T, D)",
+      "hint": "mask = torch.tril(torch.ones(T, T)); scores = scores.masked_fill(mask == 0, float('-inf')).",
+      "starter_code": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef causal_attention(q, k, v):\n    # q, k, v: (B, T, D)\n    return q\n",
+      "solution_code": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef causal_attention(q, k, v):\n    T = q.size(1)\n    scores = (q @ k.transpose(-2, -1)) / math.sqrt(q.size(-1))\n    mask = torch.tril(torch.ones(T, T)).unsqueeze(0)\n    scores = scores.masked_fill(mask == 0, float('-inf'))\n    return F.softmax(scores, dim=-1) @ v\n",
+      "unit_tests": "q, k, v = torch.randn(2, 6, 16), torch.randn(2, 6, 16), torch.randn(2, 6, 16)\nout = causal_attention(q, k, v)\nassert out.shape == (2, 6, 16) and torch.allclose(out[:, 0, :], v[:, 0, :], atol=1e-4)\n"
+    },
+    {
+      "problem_id": "m03_lm_head",
+      "order_index": 3,
+      "title": "Language Modeling Vocabulary Projection",
+      "description": "Normalize final hidden states (B, T, D) with LayerNorm and project to vocab logits (B, T, V).",
+      "expected_shape": "(B, T, V)",
+      "hint": "return self.lm_head(self.ln_f(x)).",
+      "starter_code": "import torch.nn as nn\n\nclass GPTHead(nn.Module):\n    def __init__(self, d_model, vocab_size):\n        super().__init__()\n        self.ln_f = nn.LayerNorm(d_model)\n        self.lm_head = nn.Linear(d_model, vocab_size, bias=False)\n\n    def forward(self, x):\n        return None\n",
+      "solution_code": "import torch.nn as nn\n\nclass GPTHead(nn.Module):\n    def __init__(self, d_model, vocab_size):\n        super().__init__()\n        self.ln_f = nn.LayerNorm(d_model)\n        self.lm_head = nn.Linear(d_model, vocab_size, bias=False)\n\n    def forward(self, x):\n        return self.lm_head(self.ln_f(x))\n",
+      "unit_tests": "h = GPTHead(32, 128)\nout = h(torch.randn(2, 8, 32))\nassert out is not None and out.shape == (2, 8, 128)\n"
+    },
+    {
+      "problem_id": "m04_temperature_scaling",
+      "order_index": 4,
+      "title": "Temperature-Scaled Next-Token Probabilities",
+      "description": "Scale logits by 1/temperature and convert to next-token probabilities via softmax.",
+      "expected_shape": "(B, V)",
+      "hint": "return F.softmax(logits / max(temperature, 1e-5), dim=-1).",
+      "starter_code": "import torch.nn.functional as F\n\ndef temperature_probs(logits, temperature=1.0):\n    return None\n",
+      "solution_code": "import torch.nn.functional as F\n\ndef temperature_probs(logits, temperature=1.0):\n    return F.softmax(logits / max(temperature, 1e-5), dim=-1)\n",
+      "unit_tests": "p = temperature_probs(torch.randn(2, 50), 0.7)\nassert p is not None and p.shape == (2, 50) and torch.allclose(p.sum(dim=-1), torch.ones(2))\n"
+    },
+    {
+      "problem_id": "m05_topk_decoding",
+      "order_index": 5,
+      "title": "Top-K Logit Filtering",
+      "description": "Keep only the top-k logits per batch item and re-normalize them into a valid probability distribution.",
+      "expected_shape": "(probs: (B, K), indices: (B, K))",
+      "hint": "vals, idx = torch.topk(logits, k, dim=-1); return F.softmax(vals, dim=-1), idx.",
+      "starter_code": "import torch\nimport torch.nn.functional as F\n\ndef topk_filter(logits, k=5):\n    return None, None\n",
+      "solution_code": "import torch\nimport torch.nn.functional as F\n\ndef topk_filter(logits, k=5):\n    vals, idx = torch.topk(logits, k, dim=-1)\n    return F.softmax(vals, dim=-1), idx\n",
+      "unit_tests": "p, i = topk_filter(torch.randn(3, 40), k=5)\nassert p.shape == (3, 5) and i.shape == (3, 5) and torch.allclose(p.sum(dim=-1), torch.ones(3))\n"
+    }
+  ]
+}

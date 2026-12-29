@@ -1,0 +1,47 @@
+{
+  "slug": "fundamentals_pandas_applications",
+  "title": "Pandas 08: Real-World Applications",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "ML feature pipelines, cohort retention, and stratified train/test splitting.",
+  "problems": [
+    {
+      "problem_id": "m01_feature_pipeline_ohe",
+      "order_index": 1,
+      "title": "One-Hot Feature Matrix Builder",
+      "description": "One-hot encode categorical cols with pd.get_dummies(..., dtype=float).",
+      "expected_shape": "DataFrame",
+      "hint": "pd.get_dummies(df, columns=cat_cols, dtype=float).",
+      "starter_code": "import pandas as pd\n\ndef build_features(df, cat_cols):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef build_features(df, cat_cols):\n    return pd.get_dummies(df, columns=cat_cols, dtype=float)\n",
+      "unit_tests": "out = build_features(pd.DataFrame({'x':[1], 'c':['a']}), ['c'])\nassert 'c_a' in out.columns and out['c_a'].iloc[0] == 1.0\n"
+    },
+    {
+      "problem_id": "m02_customer_ltv",
+      "order_index": 2,
+      "title": "Customer Lifetime Value Aggregation",
+      "description": "Compute per-customer total spend and order count, sorted by total spend descending.",
+      "expected_shape": "DataFrame",
+      "hint": "groupby('customer_id').agg(total_spend=('amount','sum'), orders=('amount','count')).sort_values('total_spend', ascending=False).",
+      "starter_code": "import pandas as pd\n\ndef customer_ltv(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef customer_ltv(df):\n    return df.groupby('customer_id').agg(total_spend=('amount', 'sum'), orders=('amount', 'count')).sort_values('total_spend', ascending=False)\n",
+      "unit_tests": "df = pd.DataFrame({'customer_id':[1,2,1], 'amount':[50, 200, 75]})\nout = customer_ltv(df)\nassert out.index[0] == 2 and out.loc[1, 'total_spend'] == 125\n"
+    },
+    {
+      "problem_id": "m03_leakage_free_scale",
+      "order_index": 3,
+      "title": "Train-Only Fit Min-Max Scaling",
+      "description": "Fit min/max strictly on train[col] and scale both train[col] and test[col] to avoid data leakage.",
+      "expected_shape": "(Series, Series)",
+      "hint": "mn, mx = train[col].min(), train[col].max(); scale both by (s - mn) / (mx - mn).",
+      "starter_code": "import pandas as pd\n\ndef scale_no_leak(train, test, col):\n    return None, None\n",
+      "solution_code": "import pandas as pd\n\ndef scale_no_leak(train, test, col):\n    mn, mx = train[col].min(), train[col].max()\n    denom = (mx - mn) if mx != mn else 1.0\n    return (train[col] - mn) / denom, (test[col] - mn) / denom\n",
+      "unit_tests": "tr, te = scale_no_leak(pd.DataFrame({'x':[0.0, 10.0]}), pd.DataFrame({'x':[5.0, 20.0]}), 'x')\nassert abs(te.iloc[0] - 0.5) < 1e-5 and abs(te.iloc[1] - 2.0) < 1e-5\n"
+    }
+  ]
+}

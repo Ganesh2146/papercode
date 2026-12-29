@@ -1,0 +1,69 @@
+{
+  "slug": "quantization",
+  "title": "INT8 Post-Training Quantization",
+  "authors": "Jacob et al.",
+  "year": 2018,
+  "category": "Embedded AI",
+  "track": "Embedded AI",
+  "tier": "plus",
+  "difficulty": "Medium",
+  "equation": "q = clamp(round(x / s) + z, q_min, q_max)",
+  "abstract": "Compresses FP32 neural networks into 8-bit integer arithmetic for fast, low-power inference on edge silicon.",
+  "problems": [
+    {
+      "problem_id": "m01_symmetric_int8",
+      "order_index": 1,
+      "title": "Symmetric Per-Tensor INT8 Quantizer",
+      "description": "Compute scale = max(|x|)/127, round and clamp to [-128, 127], and return (q_int8, scale).",
+      "expected_shape": "(Tensor[int8], float)",
+      "hint": "scale = x.abs().max().clamp(min=1e-8) / 127.0; q = torch.clamp(torch.round(x / scale), -128, 127).to(torch.int8).",
+      "starter_code": "import torch\n\ndef quantize_int8(x):\n    return None, 1.0\n",
+      "solution_code": "import torch\n\ndef quantize_int8(x):\n    scale = x.abs().max().clamp(min=1e-8) / 127.0\n    q = torch.clamp(torch.round(x / scale), -128, 127).to(torch.int8)\n    return q, scale\n",
+      "unit_tests": "x = torch.randn(4, 16) * 2.5\nq, s = quantize_int8(x)\nassert q.dtype == torch.int8 and (q.float() * s - x).abs().max().item() <= float(s.item()) + 1e-4\n"
+    },
+    {
+      "problem_id": "m02_dequantize_mse",
+      "order_index": 2,
+      "title": "Dequantization & Quantization MSE",
+      "description": "Reconstruct x_hat = q.float() * scale and return (x_hat, mse_error).",
+      "expected_shape": "(Tensor, Scalar)",
+      "hint": "x_hat = q.float() * scale; mse = ((x - x_hat) ** 2).mean().",
+      "starter_code": "def dequantize_and_mse(x, q, scale):\n    return None, None\n",
+      "solution_code": "def dequantize_and_mse(x, q, scale):\n    x_hat = q.float() * scale\n    return x_hat, ((x - x_hat) ** 2).mean()\n",
+      "unit_tests": "x = torch.randn(8, 8)\ns = x.abs().max() / 127.0\nq = torch.clamp(torch.round(x / s), -128, 127).to(torch.int8)\nxh, mse = dequantize_and_mse(x, q, s)\nassert xh.shape == (8, 8) and mse.item() < 1e-3\n"
+    },
+    {
+      "problem_id": "m03_asymmetric_uint8",
+      "order_index": 3,
+      "title": "Asymmetric Affine UINT8 Quantizer",
+      "description": "Map [min(x), max(x)] to [0, 255] with scale = (max-min)/255 and zero_point = round(-min/scale).",
+      "expected_shape": "(Tensor[uint8], float, float)",
+      "hint": "scale = (xmax - xmin).clamp(min=1e-8) / 255.0; zp = torch.round(-xmin / scale); q = torch.clamp(torch.round(x / scale + zp), 0, 255).to(torch.uint8).",
+      "starter_code": "import torch\n\ndef quantize_uint8(x):\n    return None, 1.0, 0.0\n",
+      "solution_code": "import torch\n\ndef quantize_uint8(x):\n    xmin, xmax = x.min(), x.max()\n    scale = (xmax - xmin).clamp(min=1e-8) / 255.0\n    zp = torch.round(-xmin / scale)\n    q = torch.clamp(torch.round(x / scale + zp), 0, 255).to(torch.uint8)\n    return q, scale, zp\n",
+      "unit_tests": "x = torch.randn(4, 16) + 5.0\nq, s, zp = quantize_uint8(x)\nassert q.dtype == torch.uint8 and ((q.float() - zp) * s - x).abs().max().item() <= float(s.item()) + 1e-3\n"
+    },
+    {
+      "problem_id": "m04_per_channel_quant",
+      "order_index": 4,
+      "title": "Per-Channel Weight Quantization",
+      "description": "Quantize weight matrix W (out_c, in_c) with an independent scale per output channel (dim=1).",
+      "expected_shape": "(Tensor[int8], (out_c, 1))",
+      "hint": "max_vals, _ = W.abs().max(dim=1, keepdim=True); scales = max_vals.clamp(min=1e-8) / 127.0.",
+      "starter_code": "import torch\n\ndef quantize_per_channel(W):\n    return None, None\n",
+      "solution_code": "import torch\n\ndef quantize_per_channel(W):\n    max_vals, _ = W.abs().max(dim=1, keepdim=True)\n    scales = max_vals.clamp(min=1e-8) / 127.0\n    q = torch.clamp(torch.round(W / scales), -128, 127).to(torch.int8)\n    return q, scales\n",
+      "unit_tests": "W = torch.randn(16, 32)\nq, sc = quantize_per_channel(W)\nassert q.dtype == torch.int8 and sc.shape == (16, 1)\n"
+    },
+    {
+      "problem_id": "m05_quantized_matmul",
+      "order_index": 5,
+      "title": "Quantized INT8 Linear Projection",
+      "description": "Multiply quantized activations q_x and weights q_w and rescale by (s_x * s_w) back to FP32.",
+      "expected_shape": "(B, out_f)",
+      "hint": "return (q_x.float() @ q_w.float().T) * (s_x * s_w).",
+      "starter_code": "def quantized_linear(q_x, s_x, q_w, s_w):\n    return None\n",
+      "solution_code": "def quantized_linear(q_x, s_x, q_w, s_w):\n    return (q_x.float() @ q_w.float().T) * (s_x * s_w)\n",
+      "unit_tests": "x, w = torch.randn(4, 16), torch.randn(8, 16)\nsx, sw = x.abs().max()/127.0, w.abs().max()/127.0\nqx, qw = torch.clamp(torch.round(x/sx),-128,127).to(torch.int8), torch.clamp(torch.round(w/sw),-128,127).to(torch.int8)\nout = quantized_linear(qx, sx, qw, sw)\nassert out.shape == (4, 8) and torch.allclose(out, x @ w.T, atol=0.15)\n"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "slug": "batchnorm",
+  "title": "Batch Normalization",
+  "authors": "Ioffe & Szegedy",
+  "year": 2015,
+  "category": "Fundamentals",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "y = gamma * (x - mu_B) / sqrt(var_B + eps) + beta",
+  "abstract": "Normalizes activations per mini-batch during training and tracks running EMA statistics for deterministic inference.",
+  "problems": [
+    {
+      "problem_id": "m01_batch_stats",
+      "order_index": 1,
+      "title": "Mini-Batch Mean & Variance",
+      "description": "Compute mini-batch mean and biased variance across dim=0 with keepdim=True.",
+      "expected_shape": "(1, D), (1, D)",
+      "hint": "return x.mean(dim=0, keepdim=True), x.var(dim=0, unbiased=False, keepdim=True).",
+      "starter_code": "def batch_stats(x):\n    return None, None\n",
+      "solution_code": "def batch_stats(x):\n    return x.mean(dim=0, keepdim=True), x.var(dim=0, unbiased=False, keepdim=True)\n",
+      "unit_tests": "m, v = batch_stats(torch.randn(16, 8))\nassert m.shape == (1, 8) and v.shape == (1, 8)\n"
+    },
+    {
+      "problem_id": "m02_batchnorm1d_forward",
+      "order_index": 2,
+      "title": "BatchNorm1d Affine Forward",
+      "description": "Normalize x across batch dim=0 and apply learnable gamma and beta.",
+      "expected_shape": "(B, D)",
+      "hint": "x_hat = (x - mean) / torch.sqrt(var + eps); return gamma * x_hat + beta.",
+      "starter_code": "import torch\n\ndef batchnorm_forward(x, gamma, beta, eps=1e-5):\n    return x\n",
+      "solution_code": "import torch\n\ndef batchnorm_forward(x, gamma, beta, eps=1e-5):\n    mean = x.mean(dim=0, keepdim=True)\n    var = x.var(dim=0, unbiased=False, keepdim=True)\n    return gamma * ((x - mean) / torch.sqrt(var + eps)) + beta\n",
+      "unit_tests": "x = torch.randn(32, 8) * 5.0 + 3.0\nout = batchnorm_forward(x, torch.ones(1, 8), torch.zeros(1, 8))\nassert out.shape == (32, 8) and torch.allclose(out.mean(dim=0), torch.zeros(8), atol=1e-2)\n"
+    },
+    {
+      "problem_id": "m03_running_stats_ema",
+      "order_index": 3,
+      "title": "Running EMA Statistics Update",
+      "description": "Update running_mean and running_var with momentum: (1 - m) * running + m * batch.",
+      "expected_shape": "(D,), (D,)",
+      "hint": "new_m = (1 - momentum) * r_mean + momentum * b_mean.",
+      "starter_code": "def update_running_stats(r_mean, r_var, b_mean, b_var, momentum=0.1):\n    return r_mean, r_var\n",
+      "solution_code": "def update_running_stats(r_mean, r_var, b_mean, b_var, momentum=0.1):\n    return (1.0 - momentum) * r_mean + momentum * b_mean, (1.0 - momentum) * r_var + momentum * b_var\n",
+      "unit_tests": "rm, rv = update_running_stats(torch.zeros(4), torch.ones(4), torch.ones(4)*10.0, torch.ones(4)*5.0, 0.1)\nassert torch.allclose(rm, torch.ones(4)) and torch.allclose(rv, torch.ones(4)*1.4)\n"
+    },
+    {
+      "problem_id": "m04_eval_mode_inference",
+      "order_index": 4,
+      "title": "Deterministic Eval-Mode Inference",
+      "description": "Normalize a single test sample using saved running_mean and running_var instead of batch statistics.",
+      "expected_shape": "(1, D)",
+      "hint": "return gamma * ((x - r_mean) / torch.sqrt(r_var + eps)) + beta.",
+      "starter_code": "import torch\n\ndef batchnorm_eval(x, r_mean, r_var, gamma, beta, eps=1e-5):\n    return x\n",
+      "solution_code": "import torch\n\ndef batchnorm_eval(x, r_mean, r_var, gamma, beta, eps=1e-5):\n    return gamma * ((x - r_mean) / torch.sqrt(r_var + eps)) + beta\n",
+      "unit_tests": "out = batchnorm_eval(torch.ones(1, 4)*3.0, torch.ones(1, 4), torch.ones(1, 4)*4.0, torch.ones(1, 4), torch.zeros(1, 4))\nassert torch.allclose(out, torch.ones(1, 4), atol=1e-3)\n"
+    },
+    {
+      "problem_id": "m05_layernorm_compare",
+      "order_index": 5,
+      "title": "Layer Normalization (Feature-Dim)",
+      "description": "Normalize across the last feature dimension (dim=-1) instead of batch dimension, as used in Transformers.",
+      "expected_shape": "(B, T, D)",
+      "hint": "mean = x.mean(dim=-1, keepdim=True); var = x.var(dim=-1, unbiased=False, keepdim=True).",
+      "starter_code": "import torch\n\ndef layernorm_forward(x, gamma, beta, eps=1e-5):\n    return x\n",
+      "solution_code": "import torch\n\ndef layernorm_forward(x, gamma, beta, eps=1e-5):\n    mean = x.mean(dim=-1, keepdim=True)\n    var = x.var(dim=-1, unbiased=False, keepdim=True)\n    return gamma * ((x - mean) / torch.sqrt(var + eps)) + beta\n",
+      "unit_tests": "x = torch.randn(2, 6, 16) * 4.0 + 2.0\nout = layernorm_forward(x, torch.ones(16), torch.zeros(16))\nassert out.shape == (2, 6, 16) and torch.allclose(out.mean(dim=-1), torch.zeros(2, 6), atol=1e-2)\n"
+    }
+  ]
+}

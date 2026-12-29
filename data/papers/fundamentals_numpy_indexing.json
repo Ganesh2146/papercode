@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_numpy_indexing",
+  "title": "NumPy 03: Advanced Indexing",
+  "authors": "PaperCode NumPy Track",
+  "year": 2025,
+  "category": "NumPy",
+  "track": "NumPy",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized ndarray ops (O(1) Python loop overhead)",
+  "abstract": "Boolean masks, fancy indexing, np.where, take_along_axis, and scatter updates.",
+  "problems": [
+    {
+      "problem_id": "m01_boolean_filter",
+      "order_index": 1,
+      "title": "Boolean Range Filter",
+      "description": "Return 1D array of elements in x strictly between low and high.",
+      "expected_shape": "(K,)",
+      "hint": "x[(x > low) & (x < high)].",
+      "starter_code": "import numpy as np\n\ndef filter_range(x, low, high):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef filter_range(x, low, high):\n    x = np.asarray(x)\n    return x[(x > low) & (x < high)]\n",
+      "unit_tests": "assert list(filter_range([1, 3, 5, 7, 9], 2, 8)) == [3, 5, 7]\n"
+    },
+    {
+      "problem_id": "m02_where_replace",
+      "order_index": 2,
+      "title": "Conditional Replacement with np.where",
+      "description": "Replace negative entries in x with 0 while keeping positive entries unchanged.",
+      "expected_shape": "x.shape",
+      "hint": "np.where(x < 0, 0, x).",
+      "starter_code": "import numpy as np\n\ndef zero_negatives(x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef zero_negatives(x):\n    x = np.asarray(x)\n    return np.where(x < 0, 0, x)\n",
+      "unit_tests": "assert list(zero_negatives([-3, 0, 4, -1])) == [0, 0, 4, 0]\n"
+    },
+    {
+      "problem_id": "m03_fancy_row_gather",
+      "order_index": 3,
+      "title": "Fancy Row Indexing",
+      "description": "Gather rows specified by index list idx from 2D matrix X.",
+      "expected_shape": "(len(idx), D)",
+      "hint": "X[idx].",
+      "starter_code": "import numpy as np\n\ndef gather_rows(X, idx):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef gather_rows(X, idx):\n    return np.asarray(X)[idx]\n",
+      "unit_tests": "out = gather_rows([[1,2],[3,4],[5,6]], [2, 0])\nassert list(out[0]) == [5, 6] and list(out[1]) == [1, 2]\n"
+    },
+    {
+      "problem_id": "m04_diagonal_pair_gather",
+      "order_index": 4,
+      "title": "Paired Row-Col Indexing",
+      "description": "Extract elements X[rows[i], cols[i]] for index arrays rows and cols.",
+      "expected_shape": "(K,)",
+      "hint": "X[rows, cols].",
+      "starter_code": "import numpy as np\n\ndef gather_pairs(X, rows, cols):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef gather_pairs(X, rows, cols):\n    return np.asarray(X)[rows, cols]\n",
+      "unit_tests": "assert list(gather_pairs(np.arange(9).reshape(3,3), [0, 2], [1, 2])) == [1, 8]\n"
+    },
+    {
+      "problem_id": "m05_topk_indices",
+      "order_index": 5,
+      "title": "Top-K Indices per Row",
+      "description": "Return indices of the k largest values in each row of X (N, D) in descending order.",
+      "expected_shape": "(N, k)",
+      "hint": "np.argsort(-X, axis=1)[:, :k].",
+      "starter_code": "import numpy as np\n\ndef row_topk_idx(X, k):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef row_topk_idx(X, k):\n    return np.argsort(-np.asarray(X), axis=1)[:, :k]\n",
+      "unit_tests": "idx = row_topk_idx([[1, 5, 3], [9, 2, 7]], 2)\nassert list(idx[0]) == [1, 2] and list(idx[1]) == [0, 2]\n"
+    },
+    {
+      "problem_id": "m06_take_along_argmax",
+      "order_index": 6,
+      "title": "Gather Row Maximums via take_along_axis",
+      "description": "Select column idx[i] from each row i of X (N, D) using np.take_along_axis.",
+      "expected_shape": "(N,)",
+      "hint": "np.take_along_axis(X, idx[:, None], axis=1).squeeze(-1).",
+      "starter_code": "import numpy as np\n\ndef gather_by_col(X, col_idx):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef gather_by_col(X, col_idx):\n    return np.take_along_axis(np.asarray(X), np.asarray(col_idx)[:, None], axis=1).squeeze(-1)\n",
+      "unit_tests": "assert list(gather_by_col([[10, 20], [30, 40]], [1, 0])) == [20, 30]\n"
+    },
+    {
+      "problem_id": "m07_scatter_add_np",
+      "order_index": 7,
+      "title": "Accumulate Values by Index (np.add.at)",
+      "description": "Accumulate values into an array of length n at repeated indices idx using np.add.at.",
+      "expected_shape": "(n,)",
+      "hint": "out = np.zeros(n); np.add.at(out, idx, vals); return out.",
+      "starter_code": "import numpy as np\n\ndef scatter_add(n, idx, vals):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef scatter_add(n, idx, vals):\n    out = np.zeros(n, dtype=np.float32)\n    np.add.at(out, idx, vals)\n    return out\n",
+      "unit_tests": "assert list(scatter_add(3, [0, 1, 0], [2.0, 5.0, 3.0])) == [5.0, 5.0, 0.0]\n"
+    }
+  ]
+}

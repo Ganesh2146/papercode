@@ -1,0 +1,69 @@
+{
+  "slug": "adam_optimizer",
+  "title": "Adam: A Method for Stochastic Optimization",
+  "authors": "Kingma & Ba",
+  "year": 2014,
+  "category": "Optimization",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "theta_t = theta_{t-1} - alpha * m_hat_t / (sqrt(v_hat_t) + eps)",
+  "abstract": "Adaptive Moment Estimation (Adam) combines exponential moving averages of first moments (momentum) and second raw moments (RMSProp) with zero-initialization bias correction.",
+  "problems": [
+    {
+      "problem_id": "m01_first_moment",
+      "order_index": 1,
+      "title": "First Moment (Momentum) EMA",
+      "description": "Update the exponential moving average of gradients: m_t = beta1 * m_{t-1} + (1 - beta1) * g_t.",
+      "expected_shape": "same shape as grad",
+      "hint": "Linearly interpolate previous m and current grad with beta1.",
+      "starter_code": "import numpy as np\n\ndef update_first_moment(m_prev, grad, beta1=0.9):\n    # TODO: compute m_t\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef update_first_moment(m_prev, grad, beta1=0.9):\n    return beta1 * np.asarray(m_prev, dtype=np.float32) + (1.0 - beta1) * np.asarray(grad, dtype=np.float32)\n",
+      "unit_tests": "m = update_first_moment([0.0, 0.0], [1.0, 2.0], beta1=0.9)\nassert m is not None and abs(m[0] - 0.1) < 1e-5 and abs(m[1] - 0.2) < 1e-5\n"
+    },
+    {
+      "problem_id": "m02_second_moment",
+      "order_index": 2,
+      "title": "Second Raw Moment EMA",
+      "description": "Update the exponential moving average of squared gradients: v_t = beta2 * v_{t-1} + (1 - beta2) * g_t^2.",
+      "expected_shape": "same shape as grad",
+      "hint": "Square grad element-wise before combining with v_prev.",
+      "starter_code": "import numpy as np\n\ndef update_second_moment(v_prev, grad, beta2=0.999):\n    # TODO: compute v_t\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef update_second_moment(v_prev, grad, beta2=0.999):\n    g = np.asarray(grad, dtype=np.float32)\n    return beta2 * np.asarray(v_prev, dtype=np.float32) + (1.0 - beta2) * (g ** 2)\n",
+      "unit_tests": "v = update_second_moment([0.0], [2.0], beta2=0.99)\nassert v is not None and abs(v[0] - 0.04) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_bias_correction",
+      "order_index": 3,
+      "title": "Zero-Initialization Bias Correction",
+      "description": "Compute bias-corrected moment estimates m_hat = m_t / (1 - beta1^t) and v_hat = v_t / (1 - beta2^t).",
+      "expected_shape": "(m_hat, v_hat)",
+      "hint": "Divide m by (1 - beta1 ** t) and v by (1 - beta2 ** t).",
+      "starter_code": "import numpy as np\n\ndef bias_correct(m, v, t, beta1=0.9, beta2=0.999):\n    # TODO: return (m_hat, v_hat)\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef bias_correct(m, v, t, beta1=0.9, beta2=0.999):\n    m_hat = np.asarray(m, dtype=np.float32) / (1.0 - beta1 ** t)\n    v_hat = np.asarray(v, dtype=np.float32) / (1.0 - beta2 ** t)\n    return m_hat, v_hat\n",
+      "unit_tests": "mh, vh = bias_correct([0.1], [0.004], t=1, beta1=0.9, beta2=0.999)\nassert abs(mh[0] - 1.0) < 1e-4 and abs(vh[0] - 4.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m04_adam_step",
+      "order_index": 4,
+      "title": "Full Adam Parameter Update Step",
+      "description": "Perform one complete Adam optimization step returning (theta_new, m_new, v_new).",
+      "expected_shape": "(theta, m, v)",
+      "hint": "Update m, v, apply bias correction for step t, then theta - lr * m_hat / (sqrt(v_hat) + eps).",
+      "starter_code": "import numpy as np\n\ndef adam_step(theta, grad, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8):\n    # TODO: return (theta_new, m_new, v_new)\n    return None, None, None\n",
+      "solution_code": "import numpy as np\n\ndef adam_step(theta, grad, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8):\n    th = np.asarray(theta, dtype=np.float32)\n    g = np.asarray(grad, dtype=np.float32)\n    m_new = beta1 * np.asarray(m, dtype=np.float32) + (1.0 - beta1) * g\n    v_new = beta2 * np.asarray(v, dtype=np.float32) + (1.0 - beta2) * (g ** 2)\n    m_hat = m_new / (1.0 - beta1 ** t)\n    v_hat = v_new / (1.0 - beta2 ** t)\n    th_new = th - lr * m_hat / (np.sqrt(v_hat) + eps)\n    return th_new, m_new, v_new\n",
+      "unit_tests": "th, m, v = adam_step([1.0], [2.0], [0.0], [0.0], t=1, lr=0.1)\nassert th is not None and abs(th[0] - 0.9) < 1e-4\n"
+    },
+    {
+      "problem_id": "m05_adamw_decoupled_decay",
+      "order_index": 5,
+      "title": "AdamW Decoupled Weight Decay",
+      "description": "Extend Adam with decoupled weight decay: apply theta = theta * (1 - lr * weight_decay) independently of the adaptive gradient update.",
+      "expected_shape": "same shape as theta",
+      "hint": "Apply decoupled decay first: th = th * (1 - lr * weight_decay), then subtract lr * m_hat / (sqrt(v_hat) + eps).",
+      "starter_code": "import numpy as np\n\ndef adamw_step(theta, grad, m, v, t, lr=1e-3, weight_decay=0.01, beta1=0.9, beta2=0.999, eps=1e-8):\n    # TODO: return (theta_new, m_new, v_new)\n    return None, None, None\n",
+      "solution_code": "import numpy as np\n\ndef adamw_step(theta, grad, m, v, t, lr=1e-3, weight_decay=0.01, beta1=0.9, beta2=0.999, eps=1e-8):\n    th = np.asarray(theta, dtype=np.float32) * (1.0 - lr * weight_decay)\n    g = np.asarray(grad, dtype=np.float32)\n    m_new = beta1 * np.asarray(m, dtype=np.float32) + (1.0 - beta1) * g\n    v_new = beta2 * np.asarray(v, dtype=np.float32) + (1.0 - beta2) * (g ** 2)\n    m_hat = m_new / (1.0 - beta1 ** t)\n    v_hat = v_new / (1.0 - beta2 ** t)\n    th_new = th - lr * m_hat / (np.sqrt(v_hat) + eps)\n    return th_new, m_new, v_new\n",
+      "unit_tests": "th, m, v = adamw_step([10.0], [0.0], [0.0], [0.0], t=1, lr=0.1, weight_decay=0.1)\nassert th is not None and abs(th[0] - 9.9) < 1e-4\n"
+    }
+  ]
+}

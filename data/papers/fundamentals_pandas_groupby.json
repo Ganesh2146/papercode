@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_pandas_groupby",
+  "title": "Pandas 04: GroupBy Operations",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Split-apply-combine aggregations, named agg, transform, filter, and pivot tables.",
+  "problems": [
+    {
+      "problem_id": "m01_group_mean",
+      "order_index": 1,
+      "title": "Group Mean Aggregation",
+      "description": "Compute mean of val_col grouped by key_col as a dict.",
+      "expected_shape": "dict",
+      "hint": "df.groupby(key_col)[val_col].mean().to_dict().",
+      "starter_code": "import pandas as pd\n\ndef group_mean_dict(df, key_col, val_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef group_mean_dict(df, key_col, val_col):\n    return df.groupby(key_col)[val_col].mean().to_dict()\n",
+      "unit_tests": "assert group_mean_dict(pd.DataFrame({'g':['a','a','b'],'v':[2,4,10]}), 'g', 'v') == {'a': 3.0, 'b': 10.0}\n"
+    },
+    {
+      "problem_id": "m02_named_agg",
+      "order_index": 2,
+      "title": "Named Multi-Metric Aggregation",
+      "description": "Group by 'dept' and return columns 'avg_sal' (mean) and 'headcount' (count) of 'salary'.",
+      "expected_shape": "DataFrame",
+      "hint": "df.groupby('dept').agg(avg_sal=('salary','mean'), headcount=('salary','count')).",
+      "starter_code": "import pandas as pd\n\ndef dept_summary(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef dept_summary(df):\n    return df.groupby('dept').agg(avg_sal=('salary', 'mean'), headcount=('salary', 'count'))\n",
+      "unit_tests": "out = dept_summary(pd.DataFrame({'dept':['eng','eng'], 'salary':[100, 200]}))\nassert out.loc['eng','avg_sal'] == 150.0 and out.loc['eng','headcount'] == 2\n"
+    },
+    {
+      "problem_id": "m03_group_transform_z",
+      "order_index": 3,
+      "title": "Within-Group Centering (transform)",
+      "description": "Subtract each group's mean from val_col using groupby().transform('mean').",
+      "expected_shape": "Series",
+      "hint": "df[val_col] - df.groupby(key_col)[val_col].transform('mean').",
+      "starter_code": "import pandas as pd\n\ndef group_center(df, key_col, val_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef group_center(df, key_col, val_col):\n    return df[val_col] - df.groupby(key_col)[val_col].transform('mean')\n",
+      "unit_tests": "s = group_center(pd.DataFrame({'g':['a','a','b'],'v':[2.0,4.0,9.0]}), 'g', 'v')\nassert list(s) == [-1.0, 1.0, 0.0]\n"
+    },
+    {
+      "problem_id": "m04_group_filter",
+      "order_index": 4,
+      "title": "Filter Groups by Size",
+      "description": "Keep only rows belonging to groups with at least min_size rows.",
+      "expected_shape": "DataFrame",
+      "hint": "df.groupby(key_col).filter(lambda g: len(g) >= min_size).",
+      "starter_code": "import pandas as pd\n\ndef filter_small_groups(df, key_col, min_size):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef filter_small_groups(df, key_col, min_size):\n    return df.groupby(key_col).filter(lambda g: len(g) >= min_size)\n",
+      "unit_tests": "df = pd.DataFrame({'g':['a','a','b'], 'v':[1,2,3]})\nassert len(filter_small_groups(df, 'g', 2)) == 2\n"
+    },
+    {
+      "problem_id": "m05_group_rank",
+      "order_index": 5,
+      "title": "Within-Group Rank",
+      "description": "Compute descending rank (1 = highest) of val_col within each group.",
+      "expected_shape": "Series",
+      "hint": "df.groupby(key_col)[val_col].rank(ascending=False, method='dense').",
+      "starter_code": "import pandas as pd\n\ndef group_rank_desc(df, key_col, val_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef group_rank_desc(df, key_col, val_col):\n    return df.groupby(key_col)[val_col].rank(ascending=False, method='dense')\n",
+      "unit_tests": "r = group_rank_desc(pd.DataFrame({'g':['a','a'], 'v':[10, 30]}), 'g', 'v')\nassert list(r) == [2.0, 1.0]\n"
+    },
+    {
+      "problem_id": "m06_pivot_sum",
+      "order_index": 6,
+      "title": "Pivot Table Sum",
+      "description": "Build pivot table with index='row', columns='col', values='val', aggfunc='sum', fill_value=0.",
+      "expected_shape": "DataFrame",
+      "hint": "df.pivot_table(index='row', columns='col', values='val', aggfunc='sum', fill_value=0).",
+      "starter_code": "import pandas as pd\n\ndef make_pivot(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef make_pivot(df):\n    return df.pivot_table(index='row', columns='col', values='val', aggfunc='sum', fill_value=0)\n",
+      "unit_tests": "p = make_pivot(pd.DataFrame({'row':['r1','r1'],'col':['c1','c1'],'val':[2,3]}))\nassert p.loc['r1','c1'] == 5\n"
+    },
+    {
+      "problem_id": "m07_group_cumsum",
+      "order_index": 7,
+      "title": "Within-Group Cumulative Sum",
+      "description": "Compute cumulative sum of val_col within each group key_col.",
+      "expected_shape": "Series",
+      "hint": "df.groupby(key_col)[val_col].cumsum().",
+      "starter_code": "import pandas as pd\n\ndef group_cumsum(df, key_col, val_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef group_cumsum(df, key_col, val_col):\n    return df.groupby(key_col)[val_col].cumsum()\n",
+      "unit_tests": "s = group_cumsum(pd.DataFrame({'g':['a','b','a'], 'v':[1, 5, 3]}), 'g', 'v')\nassert list(s) == [1, 5, 4]\n"
+    }
+  ]
+}

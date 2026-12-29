@@ -1,0 +1,69 @@
+{
+  "slug": "cnn_from_scratch",
+  "title": "ImageNet Classification with Deep Convolutional Neural Networks",
+  "authors": "Krizhevsky, Sutskever & Hinton (AlexNet)",
+  "year": 2012,
+  "category": "Computer Vision",
+  "track": "Computer Vision",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Y[n, c_out, h, w] = sum_{c, kh, kw} X[n, c, h*s+kh, w*s+kw] * W[c_out, c, kh, kw] + b",
+  "abstract": "Pioneered deep convolutional networks on ImageNet using 2D convolutions, ReLU activations, overlapping max pooling, Local Response Normalization, and dropout.",
+  "problems": [
+    {
+      "problem_id": "m01_conv2d_output_shape",
+      "order_index": 1,
+      "title": "2D Convolution Output Spatial Dimensions",
+      "description": "Compute exact output height and width of a 2D convolution given input (H, W), kernel size K, stride S, and padding P.",
+      "expected_shape": "(H_out, W_out)",
+      "hint": "H_out = (H + 2*P - K) // S + 1.",
+      "starter_code": "def conv2d_out_shape(h, w, kernel, stride=1, padding=0):\n    # TODO: return (h_out, w_out)\n    return None\n",
+      "solution_code": "def conv2d_out_shape(h, w, kernel, stride=1, padding=0):\n    return ((h + 2 * padding - kernel) // stride + 1, (w + 2 * padding - kernel) // stride + 1)\n",
+      "unit_tests": "assert conv2d_out_shape(227, 227, 11, stride=4, padding=0) == (55, 55)\nassert conv2d_out_shape(28, 28, 3, stride=1, padding=1) == (28, 28)\n"
+    },
+    {
+      "problem_id": "m02_conv2d_forward",
+      "order_index": 2,
+      "title": "2D Convolution Forward Pass from Scratch",
+      "description": "Implement a naive 2D convolution over input X (N, C_in, H, W) with kernel W (C_out, C_in, K, K), bias b (C_out,), stride S, and zero-padding P.",
+      "expected_shape": "(N, C_out, H_out, W_out)",
+      "hint": "Pad X with np.pad on H,W axes, then slide window [i*s:i*s+K, j*s:j*s+K] and sum product with W.",
+      "starter_code": "import numpy as np\n\ndef conv2d_forward(x, weight, bias, stride=1, padding=0):\n    # TODO: implement 2D convolution forward\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef conv2d_forward(x, weight, bias, stride=1, padding=0):\n    N, C, H, W = x.shape\n    C_out, _, K, _ = weight.shape\n    if padding > 0:\n        x = np.pad(x, ((0,0),(0,0),(padding,padding),(padding,padding)), mode='constant')\n    H_out = (H + 2 * padding - K) // stride + 1\n    W_out = (W + 2 * padding - K) // stride + 1\n    out = np.zeros((N, C_out, H_out, W_out), dtype=np.float32)\n    for i in range(H_out):\n        for j in range(W_out):\n            patch = x[:, :, i*stride:i*stride+K, j*stride:j*stride+K]\n            out[:, :, i, j] = np.tensordot(patch, weight, axes=([1,2,3],[1,2,3])) + bias\n    return out\n",
+      "unit_tests": "x = np.ones((2, 3, 8, 8), dtype=np.float32)\nw = np.ones((4, 3, 3, 3), dtype=np.float32)\nb = np.zeros(4, dtype=np.float32)\nout = conv2d_forward(x, w, b, stride=1, padding=1)\nassert out is not None and out.shape == (2, 4, 8, 8) and abs(out[0, 0, 4, 4] - 27.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m03_maxpool2d",
+      "order_index": 3,
+      "title": "Overlapping 2D Max Pooling",
+      "description": "Implement 2D max pooling with kernel size K and stride S over (N, C, H, W) feature maps.",
+      "expected_shape": "(N, C, H_out, W_out)",
+      "hint": "For each spatial window [i*s:i*s+K, j*s:j*s+K], take max over axes (-2, -1).",
+      "starter_code": "import numpy as np\n\ndef maxpool2d(x, kernel=2, stride=2):\n    # TODO: 2D max pooling\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef maxpool2d(x, kernel=2, stride=2):\n    N, C, H, W = x.shape\n    H_out = (H - kernel) // stride + 1\n    W_out = (W - kernel) // stride + 1\n    out = np.zeros((N, C, H_out, W_out), dtype=x.dtype)\n    for i in range(H_out):\n        for j in range(W_out):\n            out[:, :, i, j] = np.max(x[:, :, i*stride:i*stride+kernel, j*stride:j*stride+kernel], axis=(-2, -1))\n    return out\n",
+      "unit_tests": "x = np.arange(16, dtype=np.float32).reshape(1, 1, 4, 4)\nout = maxpool2d(x, kernel=2, stride=2)\nassert out is not None and out.shape == (1, 1, 2, 2) and out[0, 0, 0, 0] == 5.0 and out[0, 0, 1, 1] == 15.0\n"
+    },
+    {
+      "problem_id": "m04_local_response_norm",
+      "order_index": 4,
+      "title": "AlexNet Local Response Normalization (LRN)",
+      "description": "Normalize each channel c using squared activations of neighboring channels [c-n//2, c+n//2]: b_c = a_c / (k + alpha * sum(a_j^2))^beta.",
+      "expected_shape": "(N, C, H, W)",
+      "hint": "For each channel c, slice neighbors max(0, c-half) to min(C, c+half+1), sum squares, and apply formula.",
+      "starter_code": "import numpy as np\n\ndef local_response_norm(x, n=5, k=2.0, alpha=1e-4, beta=0.75):\n    # x: (N, C, H, W)\n    # TODO: compute AlexNet LRN\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef local_response_norm(x, n=5, k=2.0, alpha=1e-4, beta=0.75):\n    N, C, H, W = x.shape\n    half = n // 2\n    sq = x ** 2\n    out = np.zeros_like(x, dtype=np.float32)\n    for c in range(C):\n        c0, c1 = max(0, c - half), min(C, c + half + 1)\n        denom = (k + alpha * np.sum(sq[:, c0:c1, :, :], axis=1)) ** beta\n        out[:, c, :, :] = x[:, c, :, :] / denom\n    return out\n",
+      "unit_tests": "x = np.ones((1, 4, 2, 2), dtype=np.float32)\nout = local_response_norm(x, n=3, k=1.0, alpha=1.0, beta=1.0)\nassert out is not None and out.shape == (1, 4, 2, 2) and abs(out[0, 1, 0, 0] - 0.25) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_inverted_dropout",
+      "order_index": 5,
+      "title": "Inverted Dropout Regularization",
+      "description": "Apply inverted dropout during training: zero elements where mask==0 and scale kept elements by 1/(1-p); return input unchanged in eval mode.",
+      "expected_shape": "same shape as x",
+      "hint": "If not training or p == 0 return x; else return x * mask / (1.0 - p).",
+      "starter_code": "import numpy as np\n\ndef inverted_dropout(x, mask, p=0.5, training=True):\n    # mask: binary 0/1 array with same shape as x\n    # TODO: apply inverted dropout\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef inverted_dropout(x, mask, p=0.5, training=True):\n    if not training or p == 0.0:\n        return np.asarray(x, dtype=np.float32)\n    return np.asarray(x, dtype=np.float32) * np.asarray(mask, dtype=np.float32) / (1.0 - p)\n",
+      "unit_tests": "x = np.array([2.0, 4.0], dtype=np.float32)\nm = np.array([1.0, 0.0], dtype=np.float32)\nout_tr = inverted_dropout(x, m, p=0.5, training=True)\nout_ev = inverted_dropout(x, m, p=0.5, training=False)\nassert abs(out_tr[0] - 4.0) < 1e-5 and abs(out_tr[1] - 0.0) < 1e-5 and abs(out_ev[1] - 4.0) < 1e-5\n"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "j1",
+    "role": "Machine Learning Engineer \u2014 Foundation Models",
+    "company": "Sarvam AI",
+    "location": "Bengaluru / Hybrid",
+    "type": "MLE Jobs",
+    "compensation": "INR 35L-55L",
+    "tags": [
+      "PyTorch",
+      "Transformers",
+      "Distributed Training"
+    ]
+  },
+  {
+    "id": "j2",
+    "role": "AI Systems & Inference Engineer",
+    "company": "Krutrim",
+    "location": "Bengaluru, India",
+    "type": "MLE Jobs",
+    "compensation": "INR 28L-45L",
+    "tags": [
+      "CUDA",
+      "Quantization",
+      "vLLM"
+    ]
+  },
+  {
+    "id": "j3",
+    "role": "Deep Learning Research Intern",
+    "company": "Google DeepMind",
+    "location": "Bengaluru / London",
+    "type": "Research Internships",
+    "compensation": "Paid Stipend",
+    "tags": [
+      "RLHF",
+      "Reasoning",
+      "PyTorch"
+    ]
+  },
+  {
+    "id": "j4",
+    "role": "ML Engineering Intern \u2014 Edge AI",
+    "company": "Qualcomm AI Research",
+    "location": "Hyderabad, India",
+    "type": "General Internships",
+    "compensation": "INR 65k/mo",
+    "tags": [
+      "INT8",
+      "ONNX",
+      "Embedded AI"
+    ]
+  }
+]

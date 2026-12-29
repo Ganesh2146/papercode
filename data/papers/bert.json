@@ -1,0 +1,69 @@
+{
+  "slug": "bert",
+  "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+  "authors": "Devlin et al. (Google AI)",
+  "year": 2018,
+  "category": "Transformers",
+  "track": "Fundamentals",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "E_input = E_token + E_segment + E_position",
+  "abstract": "Pre-trains deep bidirectional Transformer encoders via Masked Language Modeling (MLM) and Next Sentence Prediction (NSP) using summed token, segment, and position embeddings.",
+  "problems": [
+    {
+      "problem_id": "m01_bert_embeddings",
+      "order_index": 1,
+      "title": "BERT Triple Embedding Layer",
+      "description": "Sum token embeddings, segment (token_type) embeddings, and learned positional embeddings, then apply LayerNorm.",
+      "expected_shape": "(B, T, D)",
+      "hint": "Index into token_table, seg_table, and pos_table[:T], sum them, and normalize across last dim.",
+      "starter_code": "import numpy as np\n\ndef bert_embeddings(token_ids, segment_ids, token_table, seg_table, pos_table, eps=1e-5):\n    # token_ids, segment_ids: (B, T) int arrays\n    # TODO: sum token + segment + position embeddings and apply LayerNorm\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef bert_embeddings(token_ids, segment_ids, token_table, seg_table, pos_table, eps=1e-5):\n    B, T = token_ids.shape\n    x = token_table[token_ids] + seg_table[segment_ids] + pos_table[None, :T, :]\n    mean = x.mean(axis=-1, keepdims=True)\n    var = x.var(axis=-1, keepdims=True)\n    return (x - mean) / np.sqrt(var + eps)\n",
+      "unit_tests": "tok = np.random.randn(50, 16).astype(np.float32)\nseg = np.random.randn(2, 16).astype(np.float32)\npos = np.random.randn(32, 16).astype(np.float32)\nout = bert_embeddings(np.array([[1, 2, 3]]), np.array([[0, 0, 1]]), tok, seg, pos)\nassert out is not None and out.shape == (1, 3, 16) and abs(float(out.mean())) < 1e-4\n"
+    },
+    {
+      "problem_id": "m02_mlm_masking",
+      "order_index": 2,
+      "title": "Masked Language Modeling (MLM) Target Builder",
+      "description": "Replace positions where mask_bool is True with mask_token_id in inputs, and set labels to -100 everywhere mask_bool is False.",
+      "expected_shape": "(masked_ids, labels) each (B, T)",
+      "hint": "Copy token_ids; masked_ids[mask_bool] = mask_token_id; labels = np.where(mask_bool, token_ids, -100).",
+      "starter_code": "import numpy as np\n\ndef apply_mlm_mask(token_ids, mask_bool, mask_token_id=103):\n    # TODO: return (masked_ids, labels)\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef apply_mlm_mask(token_ids, mask_bool, mask_token_id=103):\n    masked = np.array(token_ids, copy=True)\n    masked[mask_bool] = mask_token_id\n    labels = np.where(mask_bool, token_ids, -100)\n    return masked, labels\n",
+      "unit_tests": "ids = np.array([[101, 5, 9, 102]])\nm = np.array([[False, True, False, False]])\nmi, lb = apply_mlm_mask(ids, m, 103)\nassert mi[0, 1] == 103 and lb[0, 1] == 5 and lb[0, 0] == -100\n"
+    },
+    {
+      "problem_id": "m03_bidirectional_attention",
+      "order_index": 3,
+      "title": "Bidirectional Padding-Masked Self-Attention",
+      "description": "Compute full bidirectional attention (no causal mask) while masking out PAD tokens indicated by attention_mask (1=real, 0=pad).",
+      "expected_shape": "(B, T, D)",
+      "hint": "scores = q @ k^T / sqrt(D); mask where attention_mask[:, None, :] == 0 with -1e9; softmax @ v.",
+      "starter_code": "import numpy as np\n\ndef bidirectional_attention(q, k, v, attention_mask):\n    # q, k, v: (B, T, D), attention_mask: (B, T)\n    # TODO: compute padding-masked bidirectional attention\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef bidirectional_attention(q, k, v, attention_mask):\n    d = q.shape[-1]\n    scores = np.matmul(q, np.swapaxes(k, -2, -1)) / np.sqrt(d)\n    scores = np.where(attention_mask[:, None, :] == 0, -1e9, scores)\n    scores = scores - np.max(scores, axis=-1, keepdims=True)\n    w = np.exp(scores) / np.sum(np.exp(scores), axis=-1, keepdims=True)\n    return np.matmul(w, v)\n",
+      "unit_tests": "q = np.random.randn(2, 5, 8).astype(np.float32)\nout = bidirectional_attention(q, q, q, np.array([[1,1,1,0,0],[1,1,1,1,1]]))\nassert out is not None and out.shape == (2, 5, 8) and not np.isnan(out).any()\n"
+    },
+    {
+      "problem_id": "m04_cls_pooler",
+      "order_index": 4,
+      "title": "BERT [CLS] Pooler for NSP",
+      "description": "Extract the first token ([CLS]) hidden state from sequence output (B, T, D), apply a linear layer and tanh activation.",
+      "expected_shape": "(B, D)",
+      "hint": "cls = seq_out[:, 0, :]; return tanh(linear(cls)).",
+      "starter_code": "import torch\nimport torch.nn as nn\n\nclass BertPooler(nn.Module):\n    def __init__(self, dim):\n        super().__init__()\n        self.dense = nn.Linear(dim, dim)\n\n    def forward(self, hidden_states):\n        # TODO: pool [CLS] token with dense + tanh\n        return None\n",
+      "solution_code": "import torch\nimport torch.nn as nn\n\nclass BertPooler(nn.Module):\n    def __init__(self, dim):\n        super().__init__()\n        self.dense = nn.Linear(dim, dim)\n\n    def forward(self, hidden_states):\n        cls = hidden_states[:, 0, :]\n        return torch.tanh(self.dense(cls))\n",
+      "unit_tests": "bp = BertPooler(16)\nout = bp(torch.randn(3, 10, 16))\nassert out is not None and out.shape == (3, 16) and float(out.max()) <= 1.0 and float(out.min()) >= -1.0\n"
+    },
+    {
+      "problem_id": "m05_mlm_cross_entropy",
+      "order_index": 5,
+      "title": "Masked Cross-Entropy Loss (Ignoring -100)",
+      "description": "Compute cross-entropy loss over MLM logits (B, T, V) only at positions where labels != -100.",
+      "expected_shape": "scalar float",
+      "hint": "Compute log-softmax over V, gather true label log-probs where labels != -100, and return negative mean.",
+      "starter_code": "import numpy as np\n\ndef mlm_loss(logits, labels):\n    # logits: (B, T, V), labels: (B, T) with -100 for unmasked\n    # TODO: return mean cross-entropy over active positions\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef mlm_loss(logits, labels):\n    l = logits - np.max(logits, axis=-1, keepdims=True)\n    log_probs = l - np.log(np.sum(np.exp(l), axis=-1, keepdims=True))\n    mask = labels != -100\n    b_idx, t_idx = np.where(mask)\n    return float(-np.mean(log_probs[b_idx, t_idx, labels[b_idx, t_idx]]))\n",
+      "unit_tests": "logits = np.zeros((1, 4, 10), dtype=np.float32)\nlabels = np.array([[-100, 3, -100, 7]])\nloss = mlm_loss(logits, labels)\nassert loss is not None and abs(loss - np.log(10.0)) < 1e-4\n"
+    }
+  ]
+}

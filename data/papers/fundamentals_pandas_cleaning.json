@@ -1,0 +1,91 @@
+{
+  "slug": "fundamentals_pandas_cleaning",
+  "title": "Pandas 03: Data Cleaning",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Missing values, duplicates, string normalization, type coercion, and outlier clipping.",
+  "problems": [
+    {
+      "problem_id": "m01_fillna_median",
+      "order_index": 1,
+      "title": "Median Imputation",
+      "description": "Fill NaNs in column col with that column's median.",
+      "expected_shape": "Series",
+      "hint": "df[col].fillna(df[col].median()).",
+      "starter_code": "import pandas as pd\n\ndef impute_median(df, col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef impute_median(df, col):\n    return df[col].fillna(df[col].median())\n",
+      "unit_tests": "s = impute_median(pd.DataFrame({'x': [1.0, None, 5.0]}), 'x')\nassert abs(s.iloc[1] - 3.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m02_dropna_subset",
+      "order_index": 2,
+      "title": "Drop Rows Missing Required Keys",
+      "description": "Drop rows where any column in required_cols is NaN.",
+      "expected_shape": "DataFrame",
+      "hint": "df.dropna(subset=required_cols).",
+      "starter_code": "import pandas as pd\n\ndef drop_missing_keys(df, required_cols):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef drop_missing_keys(df, required_cols):\n    return df.dropna(subset=required_cols)\n",
+      "unit_tests": "df = pd.DataFrame({'id':[1, None], 'opt':[None, 2]})\nassert len(drop_missing_keys(df, ['id'])) == 1\n"
+    },
+    {
+      "problem_id": "m03_dedup_keep_last",
+      "order_index": 3,
+      "title": "Deduplicate Keeping Latest",
+      "description": "Drop duplicate rows on key_col keeping the last occurrence.",
+      "expected_shape": "DataFrame",
+      "hint": "df.drop_duplicates(subset=[key_col], keep='last').",
+      "starter_code": "import pandas as pd\n\ndef dedup_latest(df, key_col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef dedup_latest(df, key_col):\n    return df.drop_duplicates(subset=[key_col], keep='last')\n",
+      "unit_tests": "df = pd.DataFrame({'k':['a','a','b'], 'v':[1, 2, 3]})\nassert list(dedup_latest(df, 'k')['v']) == [2, 3]\n"
+    },
+    {
+      "problem_id": "m04_clean_strings",
+      "order_index": 4,
+      "title": "Strip & Lowercase Text Column",
+      "description": "Strip whitespace and lowercase string column col.",
+      "expected_shape": "Series",
+      "hint": "df[col].str.strip().str.lower().",
+      "starter_code": "import pandas as pd\n\ndef normalize_text(df, col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef normalize_text(df, col):\n    return df[col].str.strip().str.lower()\n",
+      "unit_tests": "assert list(normalize_text(pd.DataFrame({'s':['  Hi ', 'BYE']}), 's')) == ['hi', 'bye']\n"
+    },
+    {
+      "problem_id": "m05_coerce_numeric",
+      "order_index": 5,
+      "title": "Coerce Dirty Strings to Float",
+      "description": "Convert string column to numeric with invalid strings becoming NaN.",
+      "expected_shape": "Series",
+      "hint": "pd.to_numeric(df[col], errors='coerce').",
+      "starter_code": "import pandas as pd\n\ndef parse_numbers(df, col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef parse_numbers(df, col):\n    return pd.to_numeric(df[col], errors='coerce')\n",
+      "unit_tests": "s = parse_numbers(pd.DataFrame({'n':['12.5', 'bad']}), 'n')\nassert s.iloc[0] == 12.5 and pd.isna(s.iloc[1])\n"
+    },
+    {
+      "problem_id": "m06_clip_outliers",
+      "order_index": 6,
+      "title": "Winsorize / Clip Outliers",
+      "description": "Clip numeric column col to [low, high].",
+      "expected_shape": "Series",
+      "hint": "df[col].clip(lower=low, upper=high).",
+      "starter_code": "import pandas as pd\n\ndef clip_col(df, col, low, high):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef clip_col(df, col, low, high):\n    return df[col].clip(lower=low, upper=high)\n",
+      "unit_tests": "assert list(clip_col(pd.DataFrame({'x':[-5, 3, 99]}), 'x', 0, 10)) == [0, 3, 10]\n"
+    },
+    {
+      "problem_id": "m07_missing_rate_dict",
+      "order_index": 7,
+      "title": "Per-Column Missing Rate",
+      "description": "Return dict mapping each column name to its fraction of NaN values.",
+      "expected_shape": "dict",
+      "hint": "df.isna().mean().to_dict().",
+      "starter_code": "import pandas as pd\n\ndef missing_rates(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef missing_rates(df):\n    return df.isna().mean().to_dict()\n",
+      "unit_tests": "r = missing_rates(pd.DataFrame({'a':[1, None], 'b':[1, 2]}))\nassert r == {'a': 0.5, 'b': 0.0}\n"
+    }
+  ]
+}

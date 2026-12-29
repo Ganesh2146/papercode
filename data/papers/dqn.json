@@ -1,0 +1,69 @@
+{
+  "slug": "dqn",
+  "title": "Human-level Control through Deep Reinforcement Learning",
+  "authors": "Mnih et al. (DeepMind)",
+  "year": 2015,
+  "category": "Reinforcement Learning",
+  "track": "Reinforcement Learning",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "y_j = r_j + gamma * (1 - done_j) * max_{a'} Q_target(s'_j, a')",
+  "abstract": "Deep Q-Network (DQN) stabilizes off-policy Q-learning with deep neural networks using Experience Replay, a frozen Target Network, and Bellman TD error.",
+  "problems": [
+    {
+      "problem_id": "m01_replay_buffer",
+      "order_index": 1,
+      "title": "Experience Replay Buffer",
+      "description": "Implement a circular Experience Replay buffer supporting push(s, a, r, s_next, done) and uniform random batch sampling.",
+      "expected_shape": "list of batch_size tuples",
+      "hint": "Store transitions in a list up to capacity, overwriting oldest via ring index, and sample with random.sample.",
+      "starter_code": "import random\n\nclass ReplayBuffer:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.buffer = []\n        self.pos = 0\n\n    def push(self, state, action, reward, next_state, done):\n        # TODO: store transition in circular buffer\n        pass\n\n    def sample(self, batch_size):\n        # TODO: return random sample of batch_size transitions\n        return None\n\n    def __len__(self):\n        return len(self.buffer)\n",
+      "solution_code": "import random\n\nclass ReplayBuffer:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.buffer = []\n        self.pos = 0\n\n    def push(self, state, action, reward, next_state, done):\n        item = (state, action, reward, next_state, done)\n        if len(self.buffer) < self.capacity:\n            self.buffer.append(item)\n        else:\n            self.buffer[self.pos] = item\n        self.pos = (self.pos + 1) % self.capacity\n\n    def sample(self, batch_size):\n        return random.sample(self.buffer, batch_size)\n\n    def __len__(self):\n        return len(self.buffer)\n",
+      "unit_tests": "rb = ReplayBuffer(5)\nfor i in range(8):\n    rb.push([i], i % 2, 1.0, [i+1], False)\nassert len(rb) == 5\nbatch = rb.sample(3)\nassert batch is not None and len(batch) == 3\n"
+    },
+    {
+      "problem_id": "m02_epsilon_greedy",
+      "order_index": 2,
+      "title": "Epsilon-Greedy Action Selection",
+      "description": "Select a random exploratory action with probability eps, or the argmax Q-value action otherwise.",
+      "expected_shape": "int action",
+      "hint": "If random.random() < eps return random.randrange(n_actions), else argmax of q_values.",
+      "starter_code": "import random\nimport numpy as np\n\ndef select_action(q_values, eps):\n    # TODO: epsilon-greedy policy over 1D q_values\n    return None\n",
+      "solution_code": "import random\nimport numpy as np\n\ndef select_action(q_values, eps):\n    arr = np.asarray(q_values)\n    if random.random() < eps:\n        return random.randrange(len(arr))\n    return int(np.argmax(arr))\n",
+      "unit_tests": "assert select_action([0.1, 2.5, 0.3], eps=0.0) == 1\na = select_action([0.1, 2.5, 0.3], eps=1.0)\nassert a in (0, 1, 2)\n"
+    },
+    {
+      "problem_id": "m03_td_target",
+      "order_index": 3,
+      "title": "Bellman Target Q-Values",
+      "description": "Compute DQN Bellman targets y = r + gamma * (1 - done) * max_a' Q_target(s', a').",
+      "expected_shape": "(B,)",
+      "hint": "Take max along axis=-1 of next_q_values, multiply by (1 - dones) * gamma, and add rewards.",
+      "starter_code": "import numpy as np\n\ndef compute_td_target(rewards, next_q_values, dones, gamma=0.99):\n    # TODO: Bellman target y = r + gamma * (1 - done) * max(next_q_values, axis=-1)\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef compute_td_target(rewards, next_q_values, dones, gamma=0.99):\n    r = np.asarray(rewards, dtype=np.float32)\n    nq = np.asarray(next_q_values, dtype=np.float32)\n    d = np.asarray(dones, dtype=np.float32)\n    return r + gamma * (1.0 - d) * np.max(nq, axis=-1)\n",
+      "unit_tests": "y = compute_td_target([1.0, 0.0], [[2.0, 5.0], [3.0, 1.0]], [0.0, 1.0], gamma=0.9)\nassert y is not None and y.shape == (2,) and abs(y[0] - 5.5) < 1e-5 and abs(y[1] - 0.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m04_huber_td_loss",
+      "order_index": 4,
+      "title": "Huber (Smooth L1) TD Loss",
+      "description": "Compute element-wise Huber loss between predicted Q(s, a) and TD target y with threshold delta=1.0, then return the batch mean.",
+      "expected_shape": "scalar float",
+      "hint": "err = |pred - target|; where err <= delta use 0.5 * err^2, else delta * (err - 0.5 * delta).",
+      "starter_code": "import numpy as np\n\ndef huber_td_loss(q_pred, td_target, delta=1.0):\n    # TODO: mean Huber loss between q_pred and td_target\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef huber_td_loss(q_pred, td_target, delta=1.0):\n    diff = np.abs(np.asarray(q_pred, dtype=np.float32) - np.asarray(td_target, dtype=np.float32))\n    loss = np.where(diff <= delta, 0.5 * diff ** 2, delta * (diff - 0.5 * delta))\n    return float(np.mean(loss))\n",
+      "unit_tests": "l1 = huber_td_loss([0.0], [0.5], delta=1.0)\nl2 = huber_td_loss([0.0], [3.0], delta=1.0)\nassert abs(l1 - 0.125) < 1e-5 and abs(l2 - 2.5) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_soft_target_update",
+      "order_index": 5,
+      "title": "Target Network Polyak Update",
+      "description": "Update target network parameters toward online network parameters: theta_target = tau * theta_online + (1 - tau) * theta_target.",
+      "expected_shape": "same shape as params",
+      "hint": "Return tau * online + (1 - tau) * target.",
+      "starter_code": "import numpy as np\n\ndef polyak_update(online_w, target_w, tau=0.005):\n    # TODO: blend online_w into target_w with factor tau\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef polyak_update(online_w, target_w, tau=0.005):\n    return tau * np.asarray(online_w, dtype=np.float32) + (1.0 - tau) * np.asarray(target_w, dtype=np.float32)\n",
+      "unit_tests": "w = polyak_update([10.0, 20.0], [0.0, 0.0], tau=0.1)\nassert w is not None and abs(w[0] - 1.0) < 1e-5 and abs(w[1] - 2.0) < 1e-5\n"
+    }
+  ]
+}

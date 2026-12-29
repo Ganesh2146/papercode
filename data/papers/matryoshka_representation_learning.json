@@ -1,0 +1,69 @@
+{
+  "slug": "matryoshka_representation_learning",
+  "title": "Matryoshka Representation Learning",
+  "authors": "Kusupati et al.",
+  "year": 2022,
+  "category": "Embeddings",
+  "track": "AI Engineering",
+  "tier": "free",
+  "difficulty": "Medium",
+  "equation": "L_MRL = sum_{m in M} c_m * L(W^{(m)} z_{1:m}, y)",
+  "abstract": "Encodes coarse-to-fine information into nested prefix dimensions of a single embedding vector so downstream retrieval and classification can truncate embeddings on the fly without retraining.",
+  "problems": [
+    {
+      "problem_id": "m01_prefix_truncation",
+      "order_index": 1,
+      "title": "Nested Prefix Truncation & L2 Renormalization",
+      "description": "Slice an embedding batch (B, D) to prefix dimension m and re-normalize each vector to unit L2 norm.",
+      "expected_shape": "(B, m)",
+      "hint": "z_m = z[:, :m]; return z_m / norm(z_m, axis=-1, keepdims=True).",
+      "starter_code": "import numpy as np\n\ndef truncate_and_normalize(z, m):\n    # TODO: slice first m dims and L2-normalize\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef truncate_and_normalize(z, m):\n    zm = np.asarray(z, dtype=np.float32)[:, :m]\n    return zm / (np.linalg.norm(zm, axis=-1, keepdims=True) + 1e-8)\n",
+      "unit_tests": "out = truncate_and_normalize(np.ones((3, 64), dtype=np.float32), 16)\nassert out is not None and out.shape == (3, 16) and abs(float(np.linalg.norm(out[0])) - 1.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m02_mrl_linear_heads",
+      "order_index": 2,
+      "title": "Multi-Granularity Classification Heads",
+      "description": "Given embedding z (B, D) and a list of nesting dimensions M, compute classification logits for each granularity using prefix weights W[:, :m].",
+      "expected_shape": "dict {m: (B, C)}",
+      "hint": "For each m in nesting_dims, compute z[:, :m] @ W[:, :m].T + b (weight-tied MRL-E).",
+      "starter_code": "import numpy as np\n\ndef mrl_efficient_logits(z, W, b, nesting_dims=(8, 16, 32)):\n    # z: (B, D), W: (C, D), b: (C,)\n    # TODO: return dict mapping m -> (B, C) logits\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef mrl_efficient_logits(z, W, b, nesting_dims=(8, 16, 32)):\n    return {m: z[:, :m] @ W[:, :m].T + b for m in nesting_dims}\n",
+      "unit_tests": "res = mrl_efficient_logits(np.ones((2, 32)), np.ones((5, 32)), np.zeros(5), (8, 16, 32))\nassert res is not None and res[8].shape == (2, 5) and abs(res[8][0, 0] - 8.0) < 1e-5 and abs(res[32][0, 0] - 32.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m03_mrl_nested_loss",
+      "order_index": 3,
+      "title": "Weighted Matryoshka Loss Aggregation",
+      "description": "Compute cross-entropy loss at each nesting dimension m and return the weighted sum across all granularities.",
+      "expected_shape": "scalar float",
+      "hint": "For each m, compute CE(logits_by_m[m], targets) and accumulate weights[i] * loss_m.",
+      "starter_code": "import numpy as np\n\ndef mrl_loss(logits_by_m, targets, weights=None):\n    # logits_by_m: dict {m: (B, C)}, targets: (B,) int\n    # TODO: return weighted sum of cross-entropy losses\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef mrl_loss(logits_by_m, targets, weights=None):\n    ms = list(logits_by_m.keys())\n    ws = weights if weights is not None else [1.0] * len(ms)\n    total = 0.0\n    for m, w in zip(ms, ws):\n        l = logits_by_m[m]\n        l = l - np.max(l, axis=-1, keepdims=True)\n        lp = l - np.log(np.sum(np.exp(l), axis=-1, keepdims=True))\n        ce = -np.mean(lp[np.arange(len(targets)), targets])\n        total += w * float(ce)\n    return total\n",
+      "unit_tests": "d = {8: np.zeros((2, 4)), 16: np.zeros((2, 4))}\nloss = mrl_loss(d, np.array([0, 1]))\nassert loss is not None and abs(loss - 2.0 * np.log(4.0)) < 1e-4\n"
+    },
+    {
+      "problem_id": "m04_adaptive_funnel_retrieval",
+      "order_index": 4,
+      "title": "Two-Stage Adaptive Funnel Retrieval",
+      "description": "Retrieve top_k_shortlist candidates using fast coarse prefix m_coarse, then re-rank only the shortlist using fine prefix m_fine to return top_k_final indices.",
+      "expected_shape": "list of top_k_final int indices",
+      "hint": "Dot product query[:m_coarse] with corpus[:, :m_coarse] to pick shortlist, then re-score shortlist with m_fine.",
+      "starter_code": "import numpy as np\n\ndef funnel_retrieve(query, corpus, m_coarse=8, m_fine=32, shortlist_k=5, final_k=2):\n    # query: (D,), corpus: (N, D)\n    # TODO: coarse shortlist -> fine rerank -> top final_k indices\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef funnel_retrieve(query, corpus, m_coarse=8, m_fine=32, shortlist_k=5, final_k=2):\n    q_c = query[:m_coarse] / (np.linalg.norm(query[:m_coarse]) + 1e-8)\n    c_c = corpus[:, :m_coarse] / (np.linalg.norm(corpus[:, :m_coarse], axis=-1, keepdims=True) + 1e-8)\n    shortlist = np.argsort(-(c_c @ q_c))[:shortlist_k]\n    q_f = query[:m_fine] / (np.linalg.norm(query[:m_fine]) + 1e-8)\n    c_f = corpus[shortlist, :m_fine] / (np.linalg.norm(corpus[shortlist, :m_fine], axis=-1, keepdims=True) + 1e-8)\n    reranked = shortlist[np.argsort(-(c_f @ q_f))[:final_k]]\n    return [int(i) for i in reranked]\n",
+      "unit_tests": "rng = np.random.RandomState(0)\ncorpus = rng.randn(20, 32).astype(np.float32)\nquery = corpus[7].copy()\ntop = funnel_retrieve(query, corpus, 8, 32, 5, 2)\nassert top is not None and len(top) == 2 and top[0] == 7\n"
+    },
+    {
+      "problem_id": "m05_storage_savings_ratio",
+      "order_index": 5,
+      "title": "Vector Index Compression Ratio",
+      "description": "Compute memory reduction factor (D_full / m_trunc) and bytes saved for N float32 embeddings truncated from D_full to m_trunc.",
+      "expected_shape": "(compression_ratio, bytes_saved)",
+      "hint": "Each float32 is 4 bytes; bytes_saved = N * (D_full - m_trunc) * 4.",
+      "starter_code": "def mrl_storage_savings(num_vectors, d_full, m_trunc):\n    # TODO: return (compression_ratio, bytes_saved)\n    return None, None\n",
+      "solution_code": "def mrl_storage_savings(num_vectors, d_full, m_trunc):\n    return d_full / float(m_trunc), int(num_vectors * (d_full - m_trunc) * 4)\n",
+      "unit_tests": "ratio, saved = mrl_storage_savings(1000, 1536, 128)\nassert abs(ratio - 12.0) < 1e-5 and saved == 1000 * 1408 * 4\n"
+    }
+  ]
+}

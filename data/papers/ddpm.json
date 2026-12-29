@@ -1,0 +1,69 @@
+{
+  "slug": "ddpm",
+  "title": "Denoising Diffusion Probabilistic Models",
+  "authors": "Ho et al.",
+  "year": 2020,
+  "category": "Computer Vision",
+  "track": "Computer Vision",
+  "tier": "pro",
+  "difficulty": "Hard",
+  "equation": "x_t = sqrt(alpha_bar_t) * x_0 + sqrt(1 - alpha_bar_t) * eps",
+  "abstract": "Generates high-fidelity images by learning to reverse a gradual Gaussian noising process across timesteps.",
+  "problems": [
+    {
+      "problem_id": "m01_linear_beta_schedule",
+      "order_index": 1,
+      "title": "Linear Beta & Alpha-Bar Schedule",
+      "description": "Build linear beta schedule from beta_start to beta_end over T steps and return (betas, alphas, alpha_bars).",
+      "expected_shape": "(T,), (T,), (T,)",
+      "hint": "betas = torch.linspace(beta_start, beta_end, T); alphas = 1.0 - betas; alpha_bars = torch.cumprod(alphas, dim=0).",
+      "starter_code": "import torch\n\ndef make_beta_schedule(T=1000, beta_start=1e-4, beta_end=0.02):\n    return None, None, None\n",
+      "solution_code": "import torch\n\ndef make_beta_schedule(T=1000, beta_start=1e-4, beta_end=0.02):\n    betas = torch.linspace(beta_start, beta_end, T)\n    alphas = 1.0 - betas\n    alpha_bars = torch.cumprod(alphas, dim=0)\n    return betas, alphas, alpha_bars\n",
+      "unit_tests": "b, a, ab = make_beta_schedule(100)\nassert b.shape == (100,) and ab.shape == (100,) and float(ab[0]) > float(ab[-1])\n"
+    },
+    {
+      "problem_id": "m02_forward_q_sample",
+      "order_index": 2,
+      "title": "Forward Noising Process q(x_t | x_0)",
+      "description": "Sample Gaussian noise eps and return closed-form noisy sample (x_t, eps).",
+      "expected_shape": "(B, C, H, W)",
+      "hint": "eps = torch.randn_like(x0); x_t = torch.sqrt(alpha_bar_t) * x0 + torch.sqrt(1.0 - alpha_bar_t) * eps.",
+      "starter_code": "import torch\n\ndef q_sample(x0, alpha_bar_t):\n    return x0, x0\n",
+      "solution_code": "import torch\n\ndef q_sample(x0, alpha_bar_t):\n    eps = torch.randn_like(x0)\n    return torch.sqrt(alpha_bar_t) * x0 + torch.sqrt(1.0 - alpha_bar_t) * eps, eps\n",
+      "unit_tests": "x0 = torch.randn(2, 3, 8, 8)\nxt, eps = q_sample(x0, 0.5)\nassert xt.shape == x0.shape and eps.shape == x0.shape\n"
+    },
+    {
+      "problem_id": "m03_timestep_embedding",
+      "order_index": 3,
+      "title": "Sinusoidal Diffusion Timestep Embedding",
+      "description": "Embed integer timesteps t of shape (B,) into (B, dim) using concatenated sin and cos frequencies.",
+      "expected_shape": "(B, dim)",
+      "hint": "half = dim // 2; freqs = torch.exp(-math.log(10000.0) * torch.arange(0, half) / half); args = t.unsqueeze(1) * freqs.unsqueeze(0); return torch.cat([torch.sin(args), torch.cos(args)], dim=-1).",
+      "starter_code": "import math\nimport torch\n\ndef timestep_embedding(t, dim):\n    return None\n",
+      "solution_code": "import math\nimport torch\n\ndef timestep_embedding(t, dim):\n    half = dim // 2\n    freqs = torch.exp(-math.log(10000.0) * torch.arange(0, half) / half)\n    args = t.float().unsqueeze(1) * freqs.unsqueeze(0)\n    return torch.cat([torch.sin(args), torch.cos(args)], dim=-1)\n",
+      "unit_tests": "emb = timestep_embedding(torch.tensor([0, 10, 50, 99]), 32)\nassert emb is not None and emb.shape == (4, 32)\n"
+    },
+    {
+      "problem_id": "m04_noise_mse_loss",
+      "order_index": 4,
+      "title": "Simple DDPM Noise Prediction Loss",
+      "description": "Compute L_simple = MSE(eps_true, eps_pred) using F.mse_loss.",
+      "expected_shape": "Scalar",
+      "hint": "return F.mse_loss(eps_pred, eps_true).",
+      "starter_code": "import torch.nn.functional as F\n\ndef ddpm_loss(eps_pred, eps_true):\n    return None\n",
+      "solution_code": "import torch.nn.functional as F\n\ndef ddpm_loss(eps_pred, eps_true):\n    return F.mse_loss(eps_pred, eps_true)\n",
+      "unit_tests": "e = torch.randn(2, 3, 8, 8)\nassert ddpm_loss(e, e).item() < 1e-6 and ddpm_loss(e, torch.zeros_like(e)).item() > 0.1\n"
+    },
+    {
+      "problem_id": "m05_reverse_ddpm_step",
+      "order_index": 5,
+      "title": "Reverse Denoising Step p(x_{t-1} | x_t)",
+      "description": "Compute reverse mean mu = (1/sqrt(alpha_t)) * (x_t - (beta_t / sqrt(1 - alpha_bar_t)) * eps_pred) + sqrt(beta_t) * z.",
+      "expected_shape": "(B, C, H, W)",
+      "hint": "coef = beta_t / math.sqrt(1.0 - alpha_bar_t); mean = (1.0 / math.sqrt(alpha_t)) * (x_t - coef * eps_pred); return mean + (math.sqrt(beta_t) * torch.randn_like(x_t) if add_noise else 0.0).",
+      "starter_code": "import math\nimport torch\n\ndef p_sample_step(x_t, eps_pred, beta_t, alpha_t, alpha_bar_t, add_noise=True):\n    return x_t\n",
+      "solution_code": "import math\nimport torch\n\ndef p_sample_step(x_t, eps_pred, beta_t, alpha_t, alpha_bar_t, add_noise=True):\n    mean = (1.0 / math.sqrt(alpha_t)) * (x_t - (beta_t / math.sqrt(1.0 - alpha_bar_t)) * eps_pred)\n    return mean + math.sqrt(beta_t) * torch.randn_like(x_t) if add_noise else mean\n",
+      "unit_tests": "xt = torch.randn(2, 3, 8, 8)\nout = p_sample_step(xt, torch.randn_like(xt), 0.01, 0.99, 0.5, add_noise=False)\nassert out.shape == xt.shape and not torch.allclose(out, xt)\n"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "slug": "owl_vit",
+  "title": "OWL-ViT: Open-Vocabulary Object Detection using Vision Transformers",
+  "authors": "Minderer et al. (Google Research)",
+  "year": 2022,
+  "category": "Computer Vision",
+  "track": "Computer Vision",
+  "tier": "free",
+  "difficulty": "Hard",
+  "equation": "s_{i,c} = <v_i, t_c> * exp(scale) + bias",
+  "abstract": "Adapts CLIP-pretrained Vision Transformers for open-vocabulary detection by removing final pooling, predicting a bounding box per patch token, and classifying each patch via dot product with text query embeddings.",
+  "problems": [
+    {
+      "problem_id": "m01_patch_grid_centers",
+      "order_index": 1,
+      "title": "Normalized Patch Grid Anchor Centers",
+      "description": "Generate normalized (cx, cy) center coordinates in [0, 1] for an HxW ViT patch grid.",
+      "expected_shape": "(H*W, 2)",
+      "hint": "Centers at (x + 0.5)/W and (y + 0.5)/H using np.meshgrid.",
+      "starter_code": "import numpy as np\n\ndef build_patch_centers(grid_h, grid_w):\n    # TODO: return (grid_h * grid_w, 2) normalized (cx, cy) centers\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef build_patch_centers(grid_h, grid_w):\n    xs = (np.arange(grid_w, dtype=np.float32) + 0.5) / grid_w\n    ys = (np.arange(grid_h, dtype=np.float32) + 0.5) / grid_h\n    gx, gy = np.meshgrid(xs, ys)\n    return np.stack([gx.reshape(-1), gy.reshape(-1)], axis=-1)\n",
+      "unit_tests": "c = build_patch_centers(4, 4)\nassert c is not None and c.shape == (16, 2) and abs(c[0, 0] - 0.125) < 1e-5 and abs(c[-1, 1] - 0.875) < 1e-5\n"
+    },
+    {
+      "problem_id": "m02_open_vocab_logits",
+      "order_index": 2,
+      "title": "Open-Vocabulary Image-Text Classification Head",
+      "description": "L2-normalize image patch embeddings (B, N, D) and text query embeddings (C, D), then compute cosine similarity logits (B, N, C) scaled by logit_scale.",
+      "expected_shape": "(B, N, C)",
+      "hint": "Normalize along axis=-1, compute einsum/matmul, and multiply by logit_scale.",
+      "starter_code": "import numpy as np\n\ndef open_vocab_logits(patch_emb, text_emb, logit_scale=10.0):\n    # patch_emb: (B, N, D), text_emb: (C, D)\n    # TODO: return (B, N, C) similarity logits\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef open_vocab_logits(patch_emb, text_emb, logit_scale=10.0):\n    p = patch_emb / (np.linalg.norm(patch_emb, axis=-1, keepdims=True) + 1e-8)\n    t = text_emb / (np.linalg.norm(text_emb, axis=-1, keepdims=True) + 1e-8)\n    return (p @ t.T) * logit_scale\n",
+      "unit_tests": "p = np.ones((2, 16, 8), dtype=np.float32)\nt = np.ones((5, 8), dtype=np.float32)\nout = open_vocab_logits(p, t, logit_scale=10.0)\nassert out is not None and out.shape == (2, 16, 5) and abs(out[0, 0, 0] - 10.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m03_box_bias_prediction",
+      "order_index": 3,
+      "title": "Anchor-Biased Bounding Box Decoding",
+      "description": "Decode raw box predictions (B, N, 4) by adding inverse-sigmoid patch center bias to (cx, cy) and applying sigmoid to produce normalized (cx, cy, w, h) in (0, 1).",
+      "expected_shape": "(B, N, 4)",
+      "hint": "bias_xy = log(c / (1 - c)); add to raw[..., :2], then apply sigmoid to all 4 coords.",
+      "starter_code": "import numpy as np\n\ndef decode_boxes(raw_boxes, patch_centers):\n    # raw_boxes: (B, N, 4), patch_centers: (N, 2)\n    # TODO: return normalized (cx, cy, w, h) in (0, 1)\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef decode_boxes(raw_boxes, patch_centers):\n    c = np.clip(patch_centers, 1e-4, 1.0 - 1e-4)\n    bias_xy = np.log(c / (1.0 - c))\n    out = np.asarray(raw_boxes, dtype=np.float32).copy()\n    out[..., :2] += bias_xy[None, :, :]\n    return 1.0 / (1.0 + np.exp(-out))\n",
+      "unit_tests": "centers = np.array([[0.25, 0.75]], dtype=np.float32)\nboxes = decode_boxes(np.zeros((1, 1, 4), dtype=np.float32), centers)\nassert boxes is not None and boxes.shape == (1, 1, 4) and abs(boxes[0, 0, 0] - 0.25) < 1e-4 and abs(boxes[0, 0, 1] - 0.75) < 1e-4\n"
+    },
+    {
+      "problem_id": "m04_box_iou",
+      "order_index": 4,
+      "title": "Axis-Aligned Bounding Box IoU",
+      "description": "Compute Intersection over Union (IoU) between two boxes in (x1, y1, x2, y2) format.",
+      "expected_shape": "scalar float in [0, 1]",
+      "hint": "inter = max(0, min(x2) - max(x1)) * max(0, min(y2) - max(y1)); union = areaA + areaB - inter.",
+      "starter_code": "def box_iou(box_a, box_b):\n    # box_a, box_b: (x1, y1, x2, y2)\n    # TODO: return scalar IoU\n    return None\n",
+      "solution_code": "def box_iou(box_a, box_b):\n    ix1, iy1 = max(box_a[0], box_b[0]), max(box_a[1], box_b[1])\n    ix2, iy2 = min(box_a[2], box_b[2]), min(box_a[3], box_b[3])\n    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)\n    area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])\n    area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])\n    union = area_a + area_b - inter\n    return inter / union if union > 0 else 0.0\n",
+      "unit_tests": "assert abs(box_iou((0, 0, 2, 2), (1, 1, 3, 3)) - (1.0 / 7.0)) < 1e-5\nassert abs(box_iou((0, 0, 1, 1), (2, 2, 3, 3)) - 0.0) < 1e-5\n"
+    },
+    {
+      "problem_id": "m05_nms_filter",
+      "order_index": 5,
+      "title": "Non-Maximum Suppression (NMS)",
+      "description": "Suppress overlapping detection boxes with IoU > iou_thresh, returning the indices of kept boxes sorted by descending score.",
+      "expected_shape": "list of int indices",
+      "hint": "Sort indices by descending score, greedily pick top index, and drop remaining boxes with IoU > iou_thresh.",
+      "starter_code": "def nms(boxes, scores, iou_thresh=0.5):\n    # boxes: list of (x1, y1, x2, y2), scores: list of floats\n    # TODO: return list of kept indices\n    return None\n",
+      "solution_code": "def _iou(a, b):\n    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])\n    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])\n    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)\n    u = max(0.0, a[2]-a[0])*max(0.0, a[3]-a[1]) + max(0.0, b[2]-b[0])*max(0.0, b[3]-b[1]) - inter\n    return inter / u if u > 0 else 0.0\n\ndef nms(boxes, scores, iou_thresh=0.5):\n    order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)\n    keep = []\n    while order:\n        i = order.pop(0)\n        keep.append(i)\n        order = [j for j in order if _iou(boxes[i], boxes[j]) <= iou_thresh]\n    return keep\n",
+      "unit_tests": "kept = nms([(0,0,2,2), (0.1,0.1,2.1,2.1), (5,5,7,7)], [0.9, 0.8, 0.7], iou_thresh=0.5)\nassert kept == [0, 2]\n"
+    }
+  ]
+}

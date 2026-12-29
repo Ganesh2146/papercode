@@ -1,0 +1,102 @@
+{
+  "slug": "fundamentals_pandas_basics",
+  "title": "Pandas 01: DataFrame Basics",
+  "authors": "PaperCode Pandas Track",
+  "year": 2025,
+  "category": "Pandas",
+  "track": "Pandas",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "Vectorized Tabular DataFrame Pipelines",
+  "abstract": "Create, inspect, rename, sort, and summarize DataFrames cleanly.",
+  "problems": [
+    {
+      "problem_id": "m01_create_df",
+      "order_index": 1,
+      "title": "Build DataFrame from Dict",
+      "description": "Construct a DataFrame from dict data and return (nrows, ncols).",
+      "expected_shape": "(int, int)",
+      "hint": "pd.DataFrame(data).shape.",
+      "starter_code": "import pandas as pd\n\ndef df_shape(data):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef df_shape(data):\n    return pd.DataFrame(data).shape\n",
+      "unit_tests": "assert df_shape({'a': [1,2,3], 'b': [4,5,6]}) == (3, 2)\n"
+    },
+    {
+      "problem_id": "m02_rename_cols",
+      "order_index": 2,
+      "title": "Rename Columns Safely",
+      "description": "Rename DataFrame columns using mapping dict without mutating input.",
+      "expected_shape": "DataFrame",
+      "hint": "df.rename(columns=mapping).",
+      "starter_code": "import pandas as pd\n\ndef rename_df(df, mapping):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef rename_df(df, mapping):\n    return df.rename(columns=mapping)\n",
+      "unit_tests": "df = pd.DataFrame({'x': [1]})\nout = rename_df(df, {'x': 'score'})\nassert 'score' in out.columns and 'x' in df.columns\n"
+    },
+    {
+      "problem_id": "m03_add_derived_col",
+      "order_index": 3,
+      "title": "Add Computed Column with assign",
+      "description": "Return copy of df with new column 'total' = df['price'] * df['qty'].",
+      "expected_shape": "DataFrame",
+      "hint": "df.assign(total=df['price'] * df['qty']).",
+      "starter_code": "import pandas as pd\n\ndef add_total(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef add_total(df):\n    return df.assign(total=df['price'] * df['qty'])\n",
+      "unit_tests": "out = add_total(pd.DataFrame({'price': [10, 20], 'qty': [2, 3]}))\nassert list(out['total']) == [20, 60]\n"
+    },
+    {
+      "problem_id": "m04_sort_multi",
+      "order_index": 4,
+      "title": "Multi-Column Sorting",
+      "description": "Sort df by 'group' ascending and 'score' descending.",
+      "expected_shape": "DataFrame",
+      "hint": "df.sort_values(['group', 'score'], ascending=[True, False]).",
+      "starter_code": "import pandas as pd\n\ndef sort_records(df):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef sort_records(df):\n    return df.sort_values(['group', 'score'], ascending=[True, False])\n",
+      "unit_tests": "df = pd.DataFrame({'group': ['b','a','a'], 'score': [5, 1, 9]})\nassert list(sort_records(df)['score']) == [9, 1, 5]\n"
+    },
+    {
+      "problem_id": "m05_value_counts_dict",
+      "order_index": 5,
+      "title": "Category Frequency Counts",
+      "description": "Return dict of value counts for column col.",
+      "expected_shape": "dict",
+      "hint": "df[col].value_counts().to_dict().",
+      "starter_code": "import pandas as pd\n\ndef count_values(df, col):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef count_values(df, col):\n    return df[col].value_counts().to_dict()\n",
+      "unit_tests": "assert count_values(pd.DataFrame({'c': ['a','b','a']}), 'c') == {'a': 2, 'b': 1}\n"
+    },
+    {
+      "problem_id": "m06_top_n_rows",
+      "order_index": 6,
+      "title": "Top-N Largest Rows",
+      "description": "Return top n rows ordered by column col using nlargest.",
+      "expected_shape": "DataFrame",
+      "hint": "df.nlargest(n, col).",
+      "starter_code": "import pandas as pd\n\ndef top_n(df, col, n):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef top_n(df, col, n):\n    return df.nlargest(n, col)\n",
+      "unit_tests": "out = top_n(pd.DataFrame({'v': [10, 50, 30]}), 'v', 2)\nassert list(out['v']) == [50, 30]\n"
+    },
+    {
+      "problem_id": "m07_drop_columns",
+      "order_index": 7,
+      "title": "Drop Specified Columns",
+      "description": "Drop columns in cols list ignoring missing ones.",
+      "expected_shape": "DataFrame",
+      "hint": "df.drop(columns=cols, errors='ignore').",
+      "starter_code": "import pandas as pd\n\ndef safe_drop(df, cols):\n    return None\n",
+      "solution_code": "import pandas as pd\n\ndef safe_drop(df, cols):\n    return df.drop(columns=cols, errors='ignore')\n",
+      "unit_tests": "out = safe_drop(pd.DataFrame({'a':[1], 'b':[2]}), ['b', 'missing'])\nassert list(out.columns) == ['a']\n"
+    },
+    {
+      "problem_id": "m08_summary_stats",
+      "order_index": 8,
+      "title": "Column Mean & Median",
+      "description": "Return tuple (mean, median) of numeric column col.",
+      "expected_shape": "(float, float)",
+      "hint": "float(df[col].mean()), float(df[col].median()).",
+      "starter_code": "import pandas as pd\n\ndef mean_median(df, col):\n    return None, None\n",
+      "solution_code": "import pandas as pd\n\ndef mean_median(df, col):\n    return float(df[col].mean()), float(df[col].median())\n",
+      "unit_tests": "assert mean_median(pd.DataFrame({'x': [1, 2, 9]}), 'x') == (4.0, 2.0)\n"
+    }
+  ]
+}

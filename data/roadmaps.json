@@ -1,0 +1,364 @@
+[
+  {
+    "id": "ML150",
+    "tier": "free",
+    "subtitle": "Structured 7-module ML engineering curriculum from Tensors to Modern Transformers & Systems.",
+    "steps": [
+      {
+        "paperId": "ml150_prerequisites",
+        "title": "Prerequisites & Tensors",
+        "tag": "BASICS",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "ml150_nn_fundamentals",
+        "title": "Neural Network Fundamentals",
+        "tag": "BASICS",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "ml150_cnn",
+        "title": "Convolutional Neural Networks",
+        "tag": "VISION",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "ml150_rnn",
+        "title": "Recurrent & Sequence Models",
+        "tag": "SEQUENCE",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "ml150_generative",
+        "title": "Generative Models",
+        "tag": "GENERATIVE",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "ml150_transformers",
+        "title": "Transformers & Attention",
+        "tag": "NLP",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "ml150_advanced",
+        "title": "Advanced ML Systems & Scaling",
+        "tag": "ADVANCED",
+        "duration": "45 min"
+      }
+    ]
+  },
+  {
+    "id": "NumPy",
+    "tier": "free",
+    "subtitle": "Complete 8-section, 50-exercise NumPy vectorization, broadcasting, einsum, and memory track.",
+    "steps": [
+      {
+        "paperId": "fundamentals_numpy_array_basics",
+        "title": "Section 01: Array Basics",
+        "tag": "8 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_broadcasting",
+        "title": "Section 02: Broadcasting",
+        "tag": "6 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_indexing",
+        "title": "Section 03: Advanced Indexing",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_manipulation",
+        "title": "Section 04: Array Manipulation",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_math",
+        "title": "Section 05: Mathematical Operations",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_einsum",
+        "title": "Section 06: Advanced Broadcasting & Einsum",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_memory",
+        "title": "Section 07: Memory & Performance",
+        "tag": "5 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_numpy_applications",
+        "title": "Section 08: Real-World Applications",
+        "tag": "3 EXERCISES",
+        "duration": "35 min"
+      }
+    ]
+  },
+  {
+    "id": "Pandas",
+    "tier": "free",
+    "subtitle": "Complete 8-section, 50-exercise Pandas tabular engineering, GroupBy, Time Series, and optimization track.",
+    "steps": [
+      {
+        "paperId": "fundamentals_pandas_basics",
+        "title": "Section 01: DataFrame Basics",
+        "tag": "8 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_indexing",
+        "title": "Section 02: Indexing & Selection",
+        "tag": "6 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_cleaning",
+        "title": "Section 03: Data Cleaning",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_groupby",
+        "title": "Section 04: GroupBy Operations",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_merging",
+        "title": "Section 05: Merging & Joining",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_timeseries",
+        "title": "Section 06: Time Series",
+        "tag": "7 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_performance",
+        "title": "Section 07: Performance Optimization",
+        "tag": "5 EXERCISES",
+        "duration": "35 min"
+      },
+      {
+        "paperId": "fundamentals_pandas_applications",
+        "title": "Section 08: Real-World Applications",
+        "tag": "3 EXERCISES",
+        "duration": "35 min"
+      }
+    ]
+  },
+  {
+    "id": "Fundamentals",
+    "tier": "free",
+    "subtitle": "Core deep learning, classical ML, optimization, sequence models, and Transformer foundations.",
+    "steps": [
+      {
+        "paperId": "support_vector_machines",
+        "title": "Support Vector Machines & RBF Kernels",
+        "tag": "CLASSICAL ML",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "random_forest",
+        "title": "Random Forests & Bagging",
+        "tag": "ENSEMBLE",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "adam_optimizer",
+        "title": "Adam & AdamW Optimizer",
+        "tag": "OPTIMIZATION",
+        "duration": "40 min"
+      },
+      {
+        "paperId": "batchnorm",
+        "title": "Batch Normalization & LayerNorm",
+        "tag": "STABILIZATION",
+        "duration": "45 min"
+      },
+      {
+        "paperId": "word2vec",
+        "title": "Word2Vec (Skip-Gram + Negative Sampling)",
+        "tag": "EMBEDDINGS",
+        "duration": "50 min"
+      },
+      {
+        "paperId": "rnn_from_scratch",
+        "title": "Recurrent Neural Networks & BPTT",
+        "tag": "SEQUENCES",
+        "duration": "50 min"
+      },
+      {
+        "paperId": "lstm_from_scratch",
+        "title": "Long Short-Term Memory (LSTM)",
+        "tag": "GATING",
+        "duration": "55 min"
+      },
+      {
+        "paperId": "attention",
+        "title": "Attention Is All You Need",
+        "tag": "TRANSFORMERS",
+        "duration": "90 min"
+      },
+      {
+        "paperId": "bert",
+        "title": "BERT Bidirectional Pre-training",
+        "tag": "ENCODERS",
+        "duration": "60 min"
+      },
+      {
+        "paperId": "gpt2",
+        "title": "GPT-2 Autoregressive Decoder",
+        "tag": "DECODERS",
+        "duration": "65 min"
+      },
+      {
+        "paperId": "less_is_more",
+        "title": "Less is More: Tiny Recursive Models",
+        "tag": "REASONING",
+        "duration": "70 min"
+      }
+    ]
+  },
+  {
+    "id": "Embedded AI",
+    "tier": "plus",
+    "subtitle": "Parameter-efficient fine-tuning and low-bit quantization for edge and resource-constrained deployment.",
+    "steps": [
+      {
+        "paperId": "lora",
+        "title": "LoRA Low-Rank Adaptation",
+        "tag": "PEFT",
+        "duration": "60 min"
+      },
+      {
+        "paperId": "quantization",
+        "title": "INT8/UINT8 Post-Training Quantization",
+        "tag": "COMPRESSION",
+        "duration": "65 min"
+      },
+      {
+        "paperId": "matryoshka_representation_learning",
+        "title": "Matryoshka Representation Learning",
+        "tag": "ADAPTIVE VECTORS",
+        "duration": "55 min"
+      }
+    ]
+  },
+  {
+    "id": "Computer Vision",
+    "tier": "pro",
+    "subtitle": "From AlexNet and ResNet to Vision Transformers, Open-Vocabulary Detection, VAEs, GANs, and Diffusion.",
+    "steps": [
+      {
+        "paperId": "cnn_from_scratch",
+        "title": "AlexNet & 2D Convolutions from Scratch",
+        "tag": "CNN",
+        "duration": "70 min"
+      },
+      {
+        "paperId": "resnet",
+        "title": "Deep Residual Networks (ResNet)",
+        "tag": "SKIP CONNECTIONS",
+        "duration": "60 min"
+      },
+      {
+        "paperId": "vit",
+        "title": "Vision Transformer (ViT)",
+        "tag": "PATCH ATTENTION",
+        "duration": "65 min"
+      },
+      {
+        "paperId": "owl_vit",
+        "title": "OWL-ViT Open-Vocabulary Detection",
+        "tag": "DETECTION",
+        "duration": "75 min"
+      },
+      {
+        "paperId": "variational_autoencoder",
+        "title": "Variational Autoencoders (VAE)",
+        "tag": "ELBO",
+        "duration": "65 min"
+      },
+      {
+        "paperId": "generative_adversarial_networks",
+        "title": "Generative Adversarial Networks (GAN)",
+        "tag": "ADVERSARIAL",
+        "duration": "60 min"
+      },
+      {
+        "paperId": "ddpm",
+        "title": "Denoising Diffusion Probabilistic Models",
+        "tag": "DIFFUSION",
+        "duration": "80 min"
+      }
+    ]
+  },
+  {
+    "id": "Reinforcement Learning",
+    "tier": "pro",
+    "subtitle": "Deep Q-Networks, World Models, Proximal Policy Optimization, and Direct Preference Optimization.",
+    "steps": [
+      {
+        "paperId": "dqn",
+        "title": "Deep Q-Networks (DQN)",
+        "tag": "Q-LEARNING",
+        "duration": "65 min"
+      },
+      {
+        "paperId": "world_models",
+        "title": "World Models (V-M-C Dream Rollouts)",
+        "tag": "MODEL-BASED RL",
+        "duration": "80 min"
+      },
+      {
+        "paperId": "ppo",
+        "title": "Proximal Policy Optimization (PPO)",
+        "tag": "POLICY GRADIENT",
+        "duration": "70 min"
+      },
+      {
+        "paperId": "dpo",
+        "title": "Direct Preference Optimization (DPO)",
+        "tag": "ALIGNMENT",
+        "duration": "65 min"
+      }
+    ]
+  },
+  {
+    "id": "AI Engineering",
+    "tier": "pro",
+    "subtitle": "Production LLM systems: IO-aware FlashAttention, Sparse Mixture-of-Experts, and adaptive retrieval.",
+    "steps": [
+      {
+        "paperId": "flash_attention",
+        "title": "FlashAttention IO-Aware Tiling",
+        "tag": "KERNELS",
+        "duration": "80 min"
+      },
+      {
+        "paperId": "moe",
+        "title": "Sparse Mixture-of-Experts (MoE)",
+        "tag": "SCALING",
+        "duration": "75 min"
+      },
+      {
+        "paperId": "matryoshka_representation_learning",
+        "title": "Matryoshka Funnel Retrieval",
+        "tag": "VECTOR SEARCH",
+        "duration": "55 min"
+      }
+    ]
+  }
+]

@@ -1,0 +1,102 @@
+{
+  "slug": "fundamentals_numpy_array_basics",
+  "title": "NumPy 01: Array Basics",
+  "authors": "PaperCode NumPy Track",
+  "year": 2025,
+  "category": "NumPy",
+  "track": "NumPy",
+  "tier": "free",
+  "difficulty": "Easy",
+  "equation": "Vectorized ndarray ops (O(1) Python loop overhead)",
+  "abstract": "Create, inspect, type-cast, and initialize NumPy ndarrays.",
+  "problems": [
+    {
+      "problem_id": "m01_zeros_and_ones",
+      "order_index": 1,
+      "title": "Zeros & Ones Tensor Creation",
+      "description": "Return tuple (zeros(shape), ones(shape)) in float32.",
+      "expected_shape": "((shape), (shape))",
+      "hint": "np.zeros(shape, np.float32), np.ones(shape, np.float32).",
+      "starter_code": "import numpy as np\n\ndef make_zeros_ones(shape):\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef make_zeros_ones(shape):\n    return np.zeros(shape, dtype=np.float32), np.ones(shape, dtype=np.float32)\n",
+      "unit_tests": "z, o = make_zeros_ones((2, 3))\nassert z.shape == (2, 3) and o.sum() == 6.0 and z.dtype == np.float32\n"
+    },
+    {
+      "problem_id": "m02_arange_step",
+      "order_index": 2,
+      "title": "Evenly Spaced Integer Range",
+      "description": "Create 1D array from start (inclusive) to stop (exclusive) with step.",
+      "expected_shape": "(N,)",
+      "hint": "np.arange(start, stop, step).",
+      "starter_code": "import numpy as np\n\ndef make_range(start, stop, step):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef make_range(start, stop, step):\n    return np.arange(start, stop, step)\n",
+      "unit_tests": "assert list(make_range(2, 10, 2)) == [2, 4, 6, 8]\n"
+    },
+    {
+      "problem_id": "m03_linspace_grid",
+      "order_index": 3,
+      "title": "Closed-Interval Linspace",
+      "description": "Generate n evenly spaced points from a to b inclusive.",
+      "expected_shape": "(n,)",
+      "hint": "np.linspace(a, b, n).",
+      "starter_code": "import numpy as np\n\ndef make_grid(a, b, n):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef make_grid(a, b, n):\n    return np.linspace(a, b, n)\n",
+      "unit_tests": "g = make_grid(0.0, 1.0, 5)\nassert len(g) == 5 and abs(g[2] - 0.5) < 1e-6\n"
+    },
+    {
+      "problem_id": "m04_identity_eye",
+      "order_index": 4,
+      "title": "Shifted Diagonal Eye Matrix",
+      "description": "Create an NxN matrix with ones on diagonal k.",
+      "expected_shape": "(N, N)",
+      "hint": "np.eye(n, k=k).",
+      "starter_code": "import numpy as np\n\ndef shifted_eye(n, k=0):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef shifted_eye(n, k=0):\n    return np.eye(n, k=k)\n",
+      "unit_tests": "m = shifted_eye(3, k=1)\nassert m.shape == (3, 3) and m[0, 1] == 1.0 and m[0, 0] == 0.0\n"
+    },
+    {
+      "problem_id": "m05_dtype_cast",
+      "order_index": 5,
+      "title": "Safe Dtype Casting",
+      "description": "Convert input array to float32 without mutating the original.",
+      "expected_shape": "same shape",
+      "hint": "np.asarray(arr).astype(np.float32).",
+      "starter_code": "import numpy as np\n\ndef to_float32(arr):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef to_float32(arr):\n    return np.asarray(arr).astype(np.float32)\n",
+      "unit_tests": "a = np.array([1, 2, 3], dtype=np.int64)\nb = to_float32(a)\nassert b.dtype == np.float32 and a.dtype == np.int64\n"
+    },
+    {
+      "problem_id": "m06_full_like_val",
+      "order_index": 6,
+      "title": "Constant Filled Array",
+      "description": "Return array of same shape as x filled with fill_value.",
+      "expected_shape": "x.shape",
+      "hint": "np.full_like(x, fill_value).",
+      "starter_code": "import numpy as np\n\ndef fill_like(x, val):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef fill_like(x, val):\n    return np.full_like(x, val)\n",
+      "unit_tests": "out = fill_like(np.zeros((2, 4)), 7.0)\nassert out.shape == (2, 4) and out[1, 3] == 7.0\n"
+    },
+    {
+      "problem_id": "m07_diag_extract",
+      "order_index": 7,
+      "title": "Diagonal Extraction & Construction",
+      "description": "Return tuple (main_diag_1d, diag_matrix_2d) from square matrix A.",
+      "expected_shape": "((N,), (N, N))",
+      "hint": "d = np.diag(A); return d, np.diag(d).",
+      "starter_code": "import numpy as np\n\ndef extract_diag(A):\n    return None, None\n",
+      "solution_code": "import numpy as np\n\ndef extract_diag(A):\n    d = np.diag(A)\n    return d, np.diag(d)\n",
+      "unit_tests": "d, M = extract_diag(np.array([[1,2],[3,4]]))\nassert list(d) == [1, 4] and M[0,1] == 0 and M[1,1] == 4\n"
+    },
+    {
+      "problem_id": "m08_array_metadata",
+      "order_index": 8,
+      "title": "Inspect Ndarray Metadata",
+      "description": "Return dict with keys 'shape', 'ndim', 'size', 'nbytes'.",
+      "expected_shape": "dict",
+      "hint": "Read x.shape, x.ndim, x.size, x.nbytes.",
+      "starter_code": "import numpy as np\n\ndef array_info(x):\n    return None\n",
+      "solution_code": "import numpy as np\n\ndef array_info(x):\n    return {'shape': x.shape, 'ndim': x.ndim, 'size': x.size, 'nbytes': x.nbytes}\n",
+      "unit_tests": "info = array_info(np.zeros((2, 3), dtype=np.float32))\nassert info == {'shape': (2, 3), 'ndim': 2, 'size': 6, 'nbytes': 24}\n"
+    }
+  ]
+}

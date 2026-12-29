@@ -1,0 +1,34 @@
+[
+  {
+    "id": "p1",
+    "name": "Prof. Aarav Deshmukh",
+    "lab": "Efficient ML & Edge Systems Lab",
+    "uni": "IISc Bengaluru",
+    "email": "adeshmukh@example.edu",
+    "focus": "INT8 Quantization, On-Device LLMs"
+  },
+  {
+    "id": "p2",
+    "name": "Prof. Elena Rostova",
+    "lab": "Foundations of Sequence Modeling",
+    "uni": "ETH Zurich",
+    "email": "erostova@example.edu",
+    "focus": "Attention Mechanisms, State-Space Models"
+  },
+  {
+    "id": "p3",
+    "name": "Prof. Kenji Takahashi",
+    "lab": "Visual Generation & Diffusion Group",
+    "uni": "University of Tokyo",
+    "email": "ktakahashi@example.edu",
+    "focus": "DDPM, Flow Matching, 3D Vision"
+  },
+  {
+    "id": "p4",
+    "name": "Prof. Maya Lin",
+    "lab": "Reinforcement Learning & Alignment Lab",
+    "uni": "Stanford University",
+    "email": "mayalin@example.edu",
+    "focus": "PPO, RLHF, Reasoning Agents"
+  }
+]

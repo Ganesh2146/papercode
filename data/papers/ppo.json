@@ -1,0 +1,69 @@
+{
+  "slug": "ppo",
+  "title": "Proximal Policy Optimization (PPO)",
+  "authors": "Schulman et al.",
+  "year": 2017,
+  "category": "RL",
+  "track": "Reinforcement Learning",
+  "tier": "pro",
+  "difficulty": "Hard",
+  "equation": "L^CLIP = E[min(r_t * A_t, clip(r_t, 1-eps, 1+eps) * A_t)]",
+  "abstract": "Stabilizes policy gradient reinforcement learning and RLHF with clipped surrogate ratios and actor-critic updates.",
+  "problems": [
+    {
+      "problem_id": "m01_importance_ratio",
+      "order_index": 1,
+      "title": "Importance Sampling Policy Ratio",
+      "description": "Compute probability ratio r_t(theta) = exp(logp - old_logp).",
+      "expected_shape": "(N,)",
+      "hint": "return torch.exp(logp - old_logp).",
+      "starter_code": "import torch\n\ndef policy_ratio(logp, old_logp):\n    return None\n",
+      "solution_code": "import torch\n\ndef policy_ratio(logp, old_logp):\n    return torch.exp(logp - old_logp)\n",
+      "unit_tests": "lp = torch.randn(16)\nassert torch.allclose(policy_ratio(lp, lp), torch.ones(16))\n"
+    },
+    {
+      "problem_id": "m02_clipped_surrogate",
+      "order_index": 2,
+      "title": "Clipped Surrogate Objective L^CLIP",
+      "description": "Compute negative mean of min(ratio * adv, clamp(ratio, 1-eps, 1+eps) * adv).",
+      "expected_shape": "Scalar",
+      "hint": "ratio = torch.exp(logp - old_logp); surr1 = ratio * adv; surr2 = torch.clamp(ratio, 1-eps, 1+eps) * adv; return -torch.min(surr1, surr2).mean().",
+      "starter_code": "import torch\n\ndef ppo_clip_loss(logp, old_logp, adv, eps=0.2):\n    return None\n",
+      "solution_code": "import torch\n\ndef ppo_clip_loss(logp, old_logp, adv, eps=0.2):\n    ratio = torch.exp(logp - old_logp)\n    surr1 = ratio * adv\n    surr2 = torch.clamp(ratio, 1.0 - eps, 1.0 + eps) * adv\n    return -torch.min(surr1, surr2).mean()\n",
+      "unit_tests": "lp = torch.randn(16)\nloss = ppo_clip_loss(lp, lp + 0.05, torch.randn(16))\nassert loss is not None and loss.ndim == 0\n"
+    },
+    {
+      "problem_id": "m03_advantage_norm",
+      "order_index": 3,
+      "title": "Advantage Standardization",
+      "description": "Normalize advantages to zero mean and unit standard deviation: (adv - mean) / (std + 1e-8).",
+      "expected_shape": "(N,)",
+      "hint": "return (adv - adv.mean()) / (adv.std() + 1e-8).",
+      "starter_code": "def normalize_advantages(adv, eps=1e-8):\n    return adv\n",
+      "solution_code": "def normalize_advantages(adv, eps=1e-8):\n    return (adv - adv.mean()) / (adv.std() + eps)\n",
+      "unit_tests": "a = normalize_advantages(torch.randn(32) * 10.0 + 4.0)\nassert abs(a.mean().item()) < 1e-3 and abs(a.std().item() - 1.0) < 1e-2\n"
+    },
+    {
+      "problem_id": "m04_value_loss",
+      "order_index": 4,
+      "title": "Critic Value Function Loss",
+      "description": "Compute 0.5 * MSE(values, returns) for the value head.",
+      "expected_shape": "Scalar",
+      "hint": "return 0.5 * ((values - returns) ** 2).mean().",
+      "starter_code": "def value_loss(values, returns):\n    return None\n",
+      "solution_code": "def value_loss(values, returns):\n    return 0.5 * ((values - returns) ** 2).mean()\n",
+      "unit_tests": "v = torch.ones(8) * 2.0\nr = torch.zeros(8)\nassert abs(value_loss(v, r).item() - 2.0) < 1e-4\n"
+    },
+    {
+      "problem_id": "m05_total_ppo_loss",
+      "order_index": 5,
+      "title": "Combined PPO Actor-Critic Objective",
+      "description": "Combine policy_loss + c1 * v_loss - c2 * entropy_mean.",
+      "expected_shape": "Scalar",
+      "hint": "return policy_loss + c1 * v_loss - c2 * entropy.mean().",
+      "starter_code": "def total_ppo_objective(policy_loss, v_loss, entropy, c1=0.5, c2=0.01):\n    return None\n",
+      "solution_code": "def total_ppo_objective(policy_loss, v_loss, entropy, c1=0.5, c2=0.01):\n    return policy_loss + c1 * v_loss - c2 * entropy.mean()\n",
+      "unit_tests": "tot = total_ppo_objective(torch.tensor(1.0), torch.tensor(2.0), torch.ones(8)*10.0, 0.5, 0.01)\nassert abs(tot.item() - 1.9) < 1e-4\n"
+    }
+  ]
+}
